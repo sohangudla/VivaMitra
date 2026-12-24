@@ -13,6 +13,8 @@
     #status { min-height: 1.5em; font-weight: bold; }
     #viva { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
     #notesText { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 75vh; overflow-y: auto; border: 1px solid #999; padding: 12px; }
+    table { border-collapse: collapse; }
+    th, td { border: 1px solid #999; padding: 6px 12px; text-align: left; }
     .added { border-left: 4px solid #999; padding-left: 10px; }
     @media (max-width: 700px) {
       #viva { grid-template-columns: 1fr; }
@@ -34,6 +36,21 @@
   </section>
 
   <p id="status" role="status"></p>
+
+  <section id="reportBox" hidden>
+    <h2>Your report</h2>
+    <p>Average: <b id="overall"></b> out of 5</p>
+    <table>
+      <thead><tr><th>Topic</th><th>Score out of 5</th><th>Last time</th></tr></thead>
+      <tbody id="topicScores"></tbody>
+    </table>
+    <div id="weakBox">
+      <h3>Weakest topics</h3>
+      <ul id="weakest"></ul>
+      <button id="weakButton">Practise weak topics</button>
+    </div>
+    <p id="noWeak">You got full marks on every topic you were asked about.</p>
+  </section>
 
   <div id="viva" hidden>
     <main>
@@ -174,17 +191,21 @@
       silence();
       el("status").textContent = file ? "Reading your file. This can take a minute..." : "Preparing your viva...";
       try {
-        const data = await send("/api/start", file ? { file } : { notes: el("notes").value });
-        sessionId = data.session_id;
-        notes = data.notes;
-        el("topics").textContent = data.topics.join(", ");
-        el("viva").hidden = false;
-        showQuestion(data);
+        openViva(await send("/api/start", file ? { file } : { notes: el("notes").value }));
       } catch (error) {
         el("status").textContent = error.message;
-        allow("startButton");
+        allow("startButton", "weakButton");
       }
     };
+
+    function openViva(data) {
+      sessionId = data.session_id;
+      notes = data.notes;
+      el("topics").textContent = data.topics.join(", ");
+      el("reportBox").hidden = true;
+      el("viva").hidden = false;
+      showQuestion(data);
+    }
 
     el("nextButton").onclick = async () => {
       allow();
@@ -193,11 +214,61 @@
       try {
         const data = await send("/api/next", { session_id: sessionId });
         if (!data.done) return showQuestion(data);
-        el("status").textContent = `Viva finished. Your scores: ${data.scores.join(", ")} (each out of 5).`;
-        allow("startButton");
+        showReport(data.report);
+        allow("startButton", "weakButton");
       } catch (error) {
         el("status").textContent = error.message;
         allowAfterMark();
+      }
+    };
+
+    // ---- Report ----
+
+    // Each topic's last score stays in this browser only.
+    const SCORES = "vivamitra-topic-scores";
+    function loadScores() {
+      try {
+        return new Map(JSON.parse(localStorage.getItem(SCORES)) || []);
+      } catch {
+        return new Map(); // storage is blocked or damaged, so go on without it
+      }
+    }
+    function saveScores(scores) {
+      try {
+        localStorage.setItem(SCORES, JSON.stringify([...scores]));
+      } catch {} // the report still works without saving
+    }
+
+    function showReport(report) {
+      const saved = loadScores();
+      el("overall").textContent = report.overall;
+      el("topicScores").replaceChildren(...report.topics.map(({ name, score }) => {
+        const row = document.createElement("tr");
+        for (const text of [name, score ?? "Not asked", saved.get(name) ?? "-"]) {
+          row.insertCell().textContent = text;
+        }
+        return row;
+      }));
+      for (const { name, score } of report.topics) if (score !== null) saved.set(name, score);
+      saveScores(saved);
+
+      showList(el("weakest"), report.weakest.map((number) => report.topics[number].name), "");
+      el("weakBox").hidden = !report.weakest.length;
+      el("noWeak").hidden = report.weakest.length > 0;
+      el("viva").hidden = true;
+      el("reportBox").hidden = false;
+      el("status").textContent = "Viva finished.";
+      el("reportBox").scrollIntoView();
+    }
+
+    el("weakButton").onclick = async () => {
+      allow();
+      el("status").textContent = "Preparing your practice...";
+      try {
+        openViva(await send("/api/practise-weak", { session_id: sessionId }));
+      } catch (error) {
+        el("status").textContent = error.message;
+        allow("startButton", "weakButton");
       }
     };
 

@@ -57,6 +57,8 @@ It must be answerable fully from the notes.
 - Ask about one idea only. No greeting, no praise, no hints.
 - The student cannot see the notes. The question must make sense on its own.
   Never mention "the notes", "the example" or "the given" anything.
+- Never ask for one or two of several things, such as "Name one way". Ask for
+  all of them, or ask what one named thing does.
 - If the question needs a calculation, include every value it needs.
 
 Also list needed_points: the 1 to 4 facts a complete answer must contain.
@@ -79,15 +81,23 @@ QUESTION_SCHEMA = {
     "additionalProperties": False,
 }
 
+# Prism checks the expected answer with these before a question is asked.
+FACT_CHECK = "Expected answer to the question: {point}\nDo the notes agree with it?"
+FACT_CHOICES = {
+    "agree": "The notes say this, or it follows from them",
+    "disagree": "The notes say the opposite, or something that conflicts with it",
+    "unknown": "The notes do not say",
+}
+
 TASKS = {
     "new_topic": "Ask a basic question about the focus line.",
     "harder": "The student answered well. Ask a harder question on the focus line: "
               "why it is so, what happens if it is not, or how two things differ.",
-    "followup": "The student just missed the points in <missed>. Ask one very short, "
-                "simpler question, maximum 12 words, whose answer is ONE of those "
-                "missed points and nothing else. You may offer a choice, such as "
-                "'Must hold time be met before or after the clock edge?'. Name the "
-                "subject you are asking about, and do not give away the answer.",
+    "followup": "The student just missed the point in <missed>. Ask one very short, "
+                "simpler question, maximum 12 words, whose full answer is that point "
+                "and nothing else. You may offer a choice, such as 'Must hold time be "
+                "met before or after the clock edge?'. Name the subject you are asking "
+                "about, and do not give away the answer.",
 }
 
 POINT_CHECK = """Needed point: {point}
@@ -188,8 +198,19 @@ def is_good_question(question):
     """Refuse questions that are empty or only make sense with the notes open."""
     if not isinstance(question, str) or len(question.split()) < 3:
         return False
+    if question.strip().startswith("<"):
+        return False  # the AI sometimes sends a blank such as "<your question here>"
     needs_notes = r"\b(the|these|your) (given|notes?|examples?|timing example)\b"
     return not re.search(needs_notes, question, re.IGNORECASE)
+
+
+def asks_for_some(question):
+    """Spot questions like "Name one way", where several answers are right.
+
+    We mark against a fixed list, so a right answer could lose marks.
+    """
+    pattern = r"\b(name|give|state|mention|list|tell me|what is|what are|any) (any )?(one|two)\b"
+    return bool(re.search(pattern, question, re.IGNORECASE))
 
 
 def same_question(first, second):
@@ -255,18 +276,57 @@ def plan_next(history, topic_count):
     return "new_topic", weakest
 
 
+def make_report(topics, history):
+    """Work out the average score of each topic, and the two weakest topics.
+
+    weakest holds topic numbers, weakest first. Topics that were not asked, or
+    that got full marks every time, are never called weak.
+    """
+    averages = []
+    for number in range(len(topics)):
+        scores = [turn["score"] for turn in history if turn["topic"] == number]
+        averages.append(sum(scores) / len(scores) if scores else None)
+    not_perfect = [i for i, average in enumerate(averages) if average is not None and average < 5]
+    return {
+        "overall": round(sum(turn["score"] for turn in history) / len(history), 1),
+        "topics": [
+            {"name": topic["name"], "score": None if average is None else round(average, 1)}
+            for topic, average in zip(topics, averages)
+        ],
+        "weakest": sorted(not_perfect, key=lambda i: averages[i])[:2],
+    }
+
+
 # ---- Questions ----
+
+def notes_agree(notes, question, needed_points):
+    """Ask Prism if the expected answer matches the notes.
+
+    The AI sometimes expects the opposite of what the notes say, and then a
+    right answer would be marked wrong.
+    """
+    replies = sarvam_client.decide(
+        {"notes": notes, "question": question},
+        [
+            {"instructions": FACT_CHECK.format(point=point), "criteria": FACT_CHOICES}
+            for point in needed_points
+        ],
+    )
+    return all(chances["disagree"] < 0.5 for chances in replies)
+
 
 def make_question(notes, focus_lines, action="new_topic", missed=(), asked=()):
     """Return a question with its needed points and keyterms."""
+    # A follow-up is about one missed point, so there is only one right answer.
+    missed_point = random.choice(missed) if missed else ""
     already = "\n".join("- " + question for question in asked) or "none"
-    repeated = None
+    fallback = None
     for _ in range(3):  # quick and cheap, so we can try up to three times
         user = (
             f"<notes>\n{notes}\n</notes>\n"
             f"<focus>{random.choice(focus_lines)}</focus>\n"
             f"<task>{TASKS[action]}</task>\n"
-            f"<missed>{'; '.join(missed)}</missed>\n"
+            f"<missed>{missed_point}</missed>\n"
             f"<already_asked>\n{already}\n</already_asked>"
         )
         try:
@@ -282,17 +342,19 @@ def make_question(notes, focus_lines, action="new_topic", missed=(), asked=()):
             continue
         if not numbers_are_in(" ".join(needed), notes):
             continue
+        if not notes_agree(notes, question, needed):
+            continue
         result = {
             "question": question.strip(),
             "needed_points": needed,
             "keyterms": clean_keyterms(keyterms, notes),
         }
-        if any(same_question(question, old) for old in asked):
-            repeated = result
+        if asks_for_some(question) or any(same_question(question, old) for old in asked):
+            fallback = result
             continue
         return result
-    if repeated:  # very short notes may not have enough for a new question
-        return repeated
+    if fallback:  # very short notes may not have enough for a better question
+        return fallback
     raise SarvamError("The examiner could not write a question. Please try again.")
 
 

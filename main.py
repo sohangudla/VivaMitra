@@ -18,6 +18,7 @@ from sarvam_client import SarvamError
 
 PAGE = Path(__file__).parent / "static" / "index.html"
 QUESTIONS = 6
+PRACTICE_QUESTIONS = 2  # for each weak topic
 MAX_NOTES = 20_000  # characters
 MAX_PAGES = 5
 MAX_FILE = 10_000_000  # bytes
@@ -30,6 +31,9 @@ app = FastAPI()
 #   notes, topics
 #   current: the question on screen, and its mark once it is answered
 #   history: the finished questions, with their topic, action and score
+#   total: how many questions this viva has
+#   asked_before: questions from an earlier round, so practice does not repeat them
+#   finished: every question of a completed viva, kept for the report
 sessions = {}
 
 
@@ -99,7 +103,7 @@ def hear(audio, session):
     return transcript
 
 
-def ask_next(notes, topics, history):
+def ask_next(notes, topics, history, asked_before):
     """Choose and write the next question."""
     action, topic = examiner.plan_next(history, len(topics))
     question = examiner.make_question(
@@ -107,7 +111,7 @@ def ask_next(notes, topics, history):
         topics[topic]["lines"],
         action,
         missed=history[-1]["missed_points"] if action == "followup" else (),
-        asked=[turn["question"] for turn in history],
+        asked=asked_before + [turn["question"] for turn in history],
     )
     return {**question, "topic": topic, "action": action, "mark": None}
 
@@ -116,11 +120,34 @@ def question_for_page(session):
     current = session["current"]
     return {
         "number": len(session["history"]) + 1,
-        "total": QUESTIONS,
+        "total": session["total"],
         "topic": session["topics"][current["topic"]]["name"],
         "action": current["action"],
         "question": current["question"],
         "audio": speak_or_none(current["question"]),
+    }
+
+
+def open_session(notes, topics, total, asked_before):
+    """Start a viva and return what the page needs to show it."""
+    session = {
+        "notes": notes,
+        "topics": topics,
+        "current": ask_next(notes, topics, [], asked_before),
+        "history": [],
+        "total": total,
+        "asked_before": asked_before,
+        "finished": None,
+    }
+    if len(sessions) >= MAX_SESSIONS:
+        sessions.pop(next(iter(sessions)))  # forget the oldest session
+    session_id = uuid.uuid4().hex
+    sessions[session_id] = session
+    return {
+        "session_id": session_id,
+        "notes": notes,
+        "topics": [topic["name"] for topic in topics],
+        **question_for_page(session),
     }
 
 
@@ -142,23 +169,21 @@ def start_viva(notes: str = Form(""), file: UploadFile | None = File(None)):
     if len(notes) > MAX_NOTES:
         raise HTTPException(400, "These notes are too long. Please paste a shorter part.")
 
-    topics = examiner.find_topics(notes)
-    session = {
-        "notes": notes,
-        "topics": topics,
-        "current": ask_next(notes, topics, []),
-        "history": [],
-    }
-    if len(sessions) >= MAX_SESSIONS:
-        sessions.pop(next(iter(sessions)))  # forget the oldest session
-    session_id = uuid.uuid4().hex
-    sessions[session_id] = session
-    return {
-        "session_id": session_id,
-        "notes": notes,
-        "topics": [topic["name"] for topic in topics],
-        **question_for_page(session),
-    }
+    return open_session(notes, examiner.find_topics(notes), QUESTIONS, [])
+
+
+@app.post("/api/practise-weak")
+def practise_weak_topics(session_id: str = Form(...)):
+    """Start a short new viva on only the weakest topics of a finished one."""
+    old = get_session(session_id)
+    if old["finished"] is None:
+        raise HTTPException(400, "Please finish this viva first.")
+    weakest = examiner.make_report(old["topics"], old["finished"])["weakest"]
+    if not weakest:
+        raise HTTPException(400, "You have no weak topics to practise.")
+    topics = [old["topics"][number] for number in weakest]
+    asked = old["asked_before"] + [turn["question"] for turn in old["finished"]]
+    return open_session(old["notes"], topics, PRACTICE_QUESTIONS * len(topics), asked)
 
 
 @app.post("/api/answer")
@@ -175,7 +200,7 @@ def answer_question(session_id: str = Form(...), audio: UploadFile = File(...)):
         "transcript": transcript,
         **mark,
         "feedback_audio": speak_or_none(mark["spoken_feedback"]),
-        "last_question": len(session["history"]) + 1 >= QUESTIONS,
+        "last_question": len(session["history"]) + 1 >= session["total"],
     }
 
 
@@ -193,11 +218,12 @@ def next_question(session_id: str = Form(...)):
         "missed_points": current["mark"]["missed_points"] + current["mark"]["unsure_points"],
     }
     history = session["history"] + [turn]
-    if len(history) >= QUESTIONS:
-        return {"done": True, "scores": [turn["score"] for turn in history]}
+    if len(history) >= session["total"]:
+        session["finished"] = history
+        return {"done": True, "report": examiner.make_report(session["topics"], history)}
 
     # Save only after the new question is ready, so a failure loses nothing.
-    new_question = ask_next(session["notes"], session["topics"], history)
+    new_question = ask_next(session["notes"], session["topics"], history, session["asked_before"])
     session["history"], session["current"] = history, new_question
     return {"done": False, **question_for_page(session)}
 

@@ -91,6 +91,7 @@ class FakeSarvam:
         self.prism = []  # replies about the needed points, in order
         # These are asked for at the same time, so they are not kept in order.
         self.line = line_reply("2")
+        self.disagree = []  # how sure Prism is that an expected answer is wrong, in order
         self.remark = chat_reply(text="You missed one point.")
         self.english = chat_reply(text="Data must be stable.")
         self.speech = {"audios": [base64.b64encode(small_wav()).decode()]}
@@ -113,6 +114,12 @@ class FakeSarvam:
                 return FakeResponse(200, self.english)
             return FakeResponse(200, self.chat.pop(0))
         if url.endswith("/systemone"):
+            if "notes" in kwargs["json"]["state"]:
+                chance = self.disagree.pop(0) if self.disagree else 0.0
+                points = kwargs["json"]["questions"]
+                return FakeResponse(200, {"answers": {
+                    i: {"probabilities": {"agree": 1 - chance, "disagree": chance}} for i in points
+                }})
             if "fact" in kwargs["json"]["state"]:
                 return FakeResponse(200, self.line)
             return FakeResponse(200, self.prism.pop(0))
@@ -263,7 +270,7 @@ def test_full_session(client, fake):
             fake.chat.append(question_reply(f"What is fact number {number}?"))
         reply = client.post("/api/next", data={"session_id": session_id}).json()
         assert reply["done"] == (number == 6)
-    assert reply["scores"] == [3] * 6
+    assert reply["report"]["overall"] == 3
 
 
 def test_must_answer_before_next(client, fake):
@@ -323,6 +330,53 @@ def test_repeated_question_is_retried(fake):
     fake.chat = [question_reply("what is HOLD time"), question_reply("What is setup time?")]
     result = examiner.make_question(NOTES, [HOLD_LINE], asked=["What is hold time?"])
     assert result["question"] == "What is setup time?"
+
+
+# ---- Report and weak topics ----
+
+def names(*topics):
+    return [{"name": name, "lines": [HOLD_LINE]} for name in topics]
+
+
+def test_report_gives_topic_averages_and_the_two_weakest():
+    history = [turn(0, "new_topic", 5), turn(1, "new_topic", 3), turn(1, "followup", 0),
+               turn(2, "new_topic", 0), turn(3, "new_topic", 4)]
+    report = examiner.make_report(names("A", "B", "C", "D", "E"), history)
+    assert [topic["score"] for topic in report["topics"]] == [5, 1.5, 0, 4, None]
+    assert report["weakest"] == [2, 1]  # weakest first, never the topic that was not asked
+    assert report["overall"] == 2.4
+
+
+def test_full_marks_leave_no_weak_topics():
+    assert examiner.make_report(names("A", "B"), [turn(0, "new_topic", 5)])["weakest"] == []
+
+
+def finish(client, fake, session_id, total, chance):
+    for number in range(total):
+        fake.will_mark(chance, chance)
+        assert answer(client, session_id).json()["last_question"] == (number == total - 1)
+        if number < total - 1:
+            fake.chat.append(question_reply(f"What is fact {session_id} {number}?"))
+        reply = client.post("/api/next", data={"session_id": session_id}).json()
+    return reply["report"]
+
+
+def test_practise_weak_topics(client, fake):
+    started = start(client, fake).json()
+    practise = lambda: client.post("/api/practise-weak", data={"session_id": started["session_id"]})
+    assert practise().status_code == 400  # the viva is not finished
+
+    report = finish(client, fake, started["session_id"], 6, chance=0.1)
+    weak = [report["topics"][number]["name"] for number in report["weakest"]]
+    fake.chat.append(question_reply("What is a new question?"))
+    practice = practise().json()
+    assert practice["topics"] == weak and practice["total"] == 2 * len(weak)
+    assert "What is hold time?" in fake.chats(examiner.QUESTION_PROMPT)[-1]  # do not repeat it
+
+    better = finish(client, fake, practice["session_id"], practice["total"], chance=0.9)
+    assert better["overall"] == 5 and better["weakest"] == []
+    reply = client.post("/api/practise-weak", data={"session_id": practice["session_id"]})
+    assert reply.status_code == 400  # nothing weak is left
 
 
 # ---- Say it in English ----
@@ -440,13 +494,26 @@ def test_keyterms_are_short_and_from_the_notes():
 def test_unusable_questions_are_refused():
     assert examiner.is_good_question("What is hold time?")
     assert not examiner.is_good_question("...")
+    assert not examiner.is_good_question("<your question here>")
     assert not examiner.is_good_question("What is the period for the given example?")
+
+
+def test_name_one_question_is_retried(fake):
+    fake.chat = [question_reply("Name one way to fix it."), question_reply("How can it be fixed?")]
+    assert examiner.make_question(NOTES, [HOLD_LINE])["question"] == "How can it be fixed?"
+    assert not examiner.asks_for_some("Why must one signal settle?")
 
 
 def test_expected_answer_with_a_wrong_sum_is_retried(fake):
     fake.chat = [question_reply(needed=["14 ns"]), question_reply(needed=["8 ns"])]
     result = examiner.make_question("1 ns + 6 ns + 1 ns = 8 ns", ["1 ns + 6 ns + 1 ns = 8 ns"])
     assert result["needed_points"] == ["8 ns"]
+
+
+def test_expected_answer_against_the_notes_is_retried(fake):
+    fake.disagree = [0.9, 0.1]
+    fake.chat = [question_reply("Is hold before the edge?"), question_reply("When is hold time?")]
+    assert examiner.make_question(NOTES, [HOLD_LINE])["question"] == "When is hold time?"
 
 
 def test_viva_goes_on_if_topics_fail(fake):
