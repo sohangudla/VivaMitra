@@ -1,0 +1,29 @@
+{
+  "id": "20261224_17c05493-828a-4891-9cd1-b0661dc9c886",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "content": "{\n  \"text\": \"Hold time is the minimum time data must stay stable after the active clock edge.\"\n}",
+        "refusal": null,
+        "role": "assistant"
+      },
+      "finish_reason": "stop",
+      "logprobs": null
+    }
+  ],
+  "created": 1798138296,
+  "model": "sarvam-105b",
+  "object": "chat.completion",
+  "usage": {
+    "prompt_tokens": 166,
+    "completion_tokens": 26,
+    "total_tokens": 192,
+    "prompt_tokens_details": {
+      "cached_tokens": 160
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    }
+  }
+}

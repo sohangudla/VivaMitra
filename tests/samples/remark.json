@@ -1,0 +1,29 @@
+{
+  "id": "20261224_86e2fb68-9225-4e23-9211-7d478f6097b3",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "content": "{\"text\": \"మీరు hold time గురించి కనీస స్థిర సమయం తర్వాత క్లాక్ ఎడ్జ్ తర్వాత డేటా స్థిరంగా ఉండాలని చెప్పారు.\"}",
+        "refusal": null,
+        "role": "assistant"
+      },
+      "finish_reason": "stop",
+      "logprobs": null
+    }
+  ],
+  "created": 1798138296,
+  "model": "sarvam-105b",
+  "object": "chat.completion",
+  "usage": {
+    "prompt_tokens": 214,
+    "completion_tokens": 27,
+    "total_tokens": 241,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    }
+  }
+}

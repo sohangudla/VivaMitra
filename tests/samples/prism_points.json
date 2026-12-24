@@ -1,0 +1,19 @@
+{
+  "model": "sarvam-prism",
+  "answers": {
+    "0": {
+      "type": "choice",
+      "choice": "correct",
+      "confidence": 0.8272019028663635,
+      "probabilities": {
+        "correct": 0.8848012685775757,
+        "wrong": 0.05396334081888199,
+        "missing": 0.06123530864715576
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 179,
+    "output_tokens": 0
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "20261224_4962dd94-a357-4e91-875f-c1155e57c02f",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "content": "{\"topics\": [{\"name\": \"Setup and Hold Times\", \"line_numbers\": [1, 2, 3]}, {\"name\": \"Clock Period and Frequency\", \"line_numbers\": [4, 5]}, {\"name\": \"Fixing Violations\", \"line_numbers\": [6, 7, 8]}, {\"name\": \"Metastability and Synchronizers\", \"line_numbers\": [9, 10, 11]}, {\"name\": \"Latches vs Flip-Flops\", \"line_numbers\": [12, 13, 14]}, {\"name\": \"Sequential Logic Design\", \"line_numbers\": [15, 16, 17, 18, 19]}]}",
+        "refusal": null,
+        "role": "assistant"
+      },
+      "finish_reason": "stop",
+      "logprobs": null
+    }
+  ],
+  "created": 1798136878,
+  "model": "sarvam-105b",
+  "object": "chat.completion",
+  "usage": {
+    "prompt_tokens": 589,
+    "completion_tokens": 160,
+    "total_tokens": 749,
+    "prompt_tokens_details": {
+      "cached_tokens": 576
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    }
+  }
+}

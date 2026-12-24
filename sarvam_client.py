@@ -1,15 +1,19 @@
 """Every call to Sarvam lives in this file.
 
-chat()       -> sarvam-105b writes text (we ask for JSON)
-speak()      -> Bulbul turns text into speech
-transcribe() -> Saaras turns speech into text
+chat()           -> sarvam-105b writes text (we ask for JSON)
+decide()         -> Sarvam Prism picks between fixed choices, with a probability
+speak()          -> Bulbul turns text into speech
+transcribe()     -> Saaras turns speech into text
+parse_document() -> Document AI turns a PDF or photo into text
 """
 import base64
 import io
 import json
 import os
+import re
 import time
 import wave
+import zipfile
 from pathlib import Path
 
 import requests
@@ -20,6 +24,7 @@ load_dotenv(Path(__file__).parent / ".env")
 BASE_URL = "https://api.sarvam.ai"
 SPEAKER = "simran_en_customer"
 MAX_TRIES = 3
+PARSE_WAIT = 120  # seconds to wait for a document to be read
 
 
 class SarvamError(Exception):
@@ -31,7 +36,7 @@ class SarvamError(Exception):
         self.status = status
 
 
-def _post(path, **kwargs):
+def _call(method, path, **kwargs):
     """Send one request to Sarvam. Wait and retry only if it is busy."""
     api_key = os.getenv("SARVAM_API_KEY")
     if not api_key:
@@ -39,7 +44,8 @@ def _post(path, **kwargs):
 
     for attempt in range(1, MAX_TRIES + 1):
         try:
-            response = requests.post(
+            response = requests.request(
+                method,
                 BASE_URL + path,
                 headers={"api-subscription-key": api_key},
                 timeout=90,
@@ -48,11 +54,11 @@ def _post(path, **kwargs):
         except requests.RequestException:
             raise SarvamError("Could not reach Sarvam. Check the internet connection.")
 
-        if response.status_code == 200:
+        if response.status_code in (200, 201):
             return response.json()
         if response.status_code == 402:
             raise SarvamError("The app has run out of Sarvam credits.", 402)
-        if response.status_code == 403:
+        if response.status_code in (401, 403):
             raise SarvamError("Sarvam did not accept the API key.", 500)
         if response.status_code in (429, 503):
             if attempt < MAX_TRIES:
@@ -65,48 +71,68 @@ def _post(path, **kwargs):
         raise SarvamError("Sarvam could not handle that request. Please try again.")
 
 
-def chat(system, user, schema=None):
-    """Ask sarvam-105b for a JSON reply and return it as a dict.
+def chat(system, user, schema):
+    """Ask sarvam-105b for a reply in the shape of `schema`. Returns a dict.
 
-    With a schema, it answers quickly in that exact shape, without thinking.
-    Without one, it thinks first: slower, but much more careful at marking.
     Raises ValueError if the reply is not usable JSON.
     """
-    request = {
-        "model": "sarvam-105b",
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        "temperature": 0.3,
-    }
-    if schema:
-        request["max_tokens"] = 1500
-        request["reasoning_effort"] = None
-        request["response_format"] = {
-            "type": "json_schema",
-            "json_schema": {"name": "reply", "strict": True, "schema": schema},
-        }
-    else:
-        request["max_tokens"] = 12000  # the hidden thinking counts here too
-        request["reasoning_effort"] = "low"
-
-    reply = _post("/v2/chat/completions", json=request)
-    content = reply["choices"][0]["message"].get("content") or ""
-    # Keep only the part from the first { to the last }, in case of extra text.
-    data = json.loads(content[content.find("{"):content.rfind("}") + 1])
+    reply = _call(
+        "POST",
+        "/v2/chat/completions",
+        json={
+            "model": "sarvam-105b",
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0.3,
+            "max_tokens": 1500,
+            "reasoning_effort": None,  # no hidden thinking, so it answers quickly
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "reply", "strict": True, "schema": schema},
+            },
+        },
+    )
+    data = json.loads(reply["choices"][0]["message"].get("content") or "")
     if not isinstance(data, dict):
         raise ValueError("The reply was not a JSON object")
     return data
 
 
+def decide(state, questions):
+    """Ask Sarvam Prism multiple-choice questions about `state`.
+
+    Each question is {"instructions": ..., "criteria": {choice: meaning}}.
+    Returns, for each question, the probability of every choice.
+    """
+    reply = _call(
+        "POST",
+        "/v2/systemone",
+        json={
+            "model": "sarvam-prism",
+            "state": state,
+            "questions": {
+                str(i): {"type": "choice", **question} for i, question in enumerate(questions)
+            },
+        },
+    )
+    return [reply["answers"][str(i)]["probabilities"] for i in range(len(questions))]
+
+
+def has_telugu(text):
+    """True if the text has any letters in Telugu script."""
+    return re.search(r"[\u0c00-\u0c7f]", text) is not None
+
+
 def speak(text):
     """Return WAV audio (bytes) of the text being spoken."""
-    reply = _post(
+    reply = _call(
+        "POST",
         "/text-to-speech",
         json={
             "text": text,
-            "language_code": "en-IN",
+            "language_code": "te-IN" if has_telugu(text) else "en-IN",
             "model": "bulbul:v4-flash",
             "speaker": SPEAKER,
             "output_audio_codec": "wav",
@@ -128,9 +154,47 @@ def transcribe(audio, content_type, keyterms):
     form = {"model": "saaras:v4", "mode": "codemix"}
     if keyterms:
         form["keyterms"] = json.dumps(keyterms, ensure_ascii=False)
-    reply = _post(
+    reply = _call(
+        "POST",
         "/speech-to-text",
         data=form,
         files={"file": ("answer", audio, content_type)},
     )
     return (reply.get("transcript") or "").strip()
+
+
+def parse_document(file_name, content, content_type):
+    """Return the text of a PDF or photo as Markdown.
+
+    Reading a document is a job: send it, keep asking until it is finished,
+    then download a ZIP file that has the text inside.
+    """
+    job = _call(
+        "POST",
+        "/doc-ai/v1/job/parse",
+        data={"language": "en-IN", "output_format": "md", "content_type": "mixed"},
+        files={"file": (file_name, content, content_type)},
+    )
+    job_path = f"/doc-ai/v1/job/{job['job_id']}"
+
+    give_up_at = time.monotonic() + PARSE_WAIT
+    while True:
+        status = _call("GET", job_path + "/status")["status"]
+        if status in ("completed", "partially_completed"):
+            break
+        if status in ("failed", "rejected"):
+            raise SarvamError("I could not read that file. Try a clearer copy, or paste the text.", 422)
+        if time.monotonic() > give_up_at:
+            raise SarvamError("Reading the file is taking too long. Please try again.", 504)
+        time.sleep(2)
+
+    link = _call("GET", job_path + "/download-url")["url"]
+    try:
+        # This link is temporary and already private, so it must not get our key.
+        download = requests.get(link, timeout=60)
+        download.raise_for_status()
+        with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
+            names = sorted(name for name in archive.namelist() if name.endswith(".md"))
+            return "\n\n".join(archive.read(name).decode("utf-8") for name in names).strip()
+    except (requests.RequestException, zipfile.BadZipFile):
+        raise SarvamError("I could not download the text of that file. Please try again.")

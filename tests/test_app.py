@@ -3,34 +3,51 @@
 Run them with:  python -m pytest
 """
 import base64
-import copy
 import io
 import json
 import sys
 import wave
+import zipfile
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import examiner
 import main
 import sarvam_client
 
-NOTES = """Setup time is the minimum time the data must be stable before the clock edge.
-Hold time is the minimum time the data must stay stable after the clock edge.
-If setup time or hold time is violated, the flip-flop can enter metastability.
-A two flip-flop synchronizer reduces the chance of metastability spreading."""
+SAMPLES = Path(__file__).parent / "samples"
+NOTES = (SAMPLES / "notes.md").read_text(encoding="utf-8").strip()
+HOLD_LINE = "Hold time is the minimum time data must stay stable after the active clock edge."
 
 
 def sample(name):
-    path = Path(__file__).parent / "samples" / name
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads((SAMPLES / name).read_text(encoding="utf-8"))
 
 
 def chat_reply(**fields):
     return {"choices": [{"message": {"content": json.dumps(fields)}}]}
+
+
+def question_reply(text="What is hold time?", needed=("point one", "point two")):
+    return chat_reply(question=text, needed_points=list(needed), keyterms=["hold time"])
+
+
+def prism_reply(*chances):
+    """Prism's reply, from the chance that each point was right."""
+    answers = {
+        str(i): {"type": "choice", "probabilities": {"correct": c, "wrong": 0.0, "missing": 1 - c}}
+        for i, c in enumerate(chances)
+    }
+    return {"answers": answers}
+
+
+def line_reply(choice):
+    """Prism's reply when it picks a line of the notes."""
+    return {"answers": {"0": {"type": "choice", "probabilities": {"1": 0.1, choice: 0.8}}}}
 
 
 def small_wav(frames=100):
@@ -43,41 +60,100 @@ def small_wav(frames=100):
     return file.getvalue()
 
 
-class FakeSarvam:
-    """Stands in for requests.post and hands out prepared replies."""
-
-    def __init__(self):
-        self.chat = []  # replies to give, in order
-        self.speech = {"audios": [base64.b64encode(small_wav()).decode()]}
-        self.transcript = sample("transcript.json")
-        self.errors = []  # error codes to give before any reply
-        self.calls = []
-
-    def post(self, url, **kwargs):
-        self.calls.append((url, kwargs))
-        if self.errors:
-            return FakeResponse(self.errors.pop(0), {"error": "test"})
-        if url.endswith("/chat/completions"):
-            return FakeResponse(200, self.chat.pop(0))
-        if url.endswith("/text-to-speech"):
-            return FakeResponse(200, self.speech)
-        return FakeResponse(200, self.transcript)
+def small_pdf(pages=1):
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(200, 200)
+    file = io.BytesIO()
+    writer.write(file)
+    return file.getvalue()
 
 
 class FakeResponse:
-    def __init__(self, status_code, data):
+    def __init__(self, status_code, data=None, content=b""):
         self.status_code = status_code
         self.data = data
+        self.content = content
         self.text = str(data)
 
     def json(self):
         return self.data
 
+    def raise_for_status(self):
+        assert self.status_code == 200
+
+
+class FakeSarvam:
+    """Stands in for the internet and hands out prepared replies."""
+
+    def __init__(self):
+        self.chat = []  # replies to give, in order
+        self.prism = []  # replies about the needed points, in order
+        # These are asked for at the same time, so they are not kept in order.
+        self.line = line_reply("2")
+        self.remark = chat_reply(text="You missed one point.")
+        self.english = chat_reply(text="Data must be stable.")
+        self.speech = {"audios": [base64.b64encode(small_wav()).decode()]}
+        self.transcript = sample("transcript.json")
+        self.errors = {}  # part of an address -> error codes to give first
+        self.job_statuses = ["running", "completed"]
+        self.document = NOTES
+        self.calls = []
+
+    def request(self, method, url, **kwargs):
+        self.calls.append((url, kwargs))
+        for part, codes in self.errors.items():
+            if part in url and codes:
+                return FakeResponse(codes.pop(0), {"error": "test"})
+        if url.endswith("/chat/completions"):
+            prompt = kwargs["json"]["messages"][0]["content"]
+            if prompt == examiner.REMARK_PROMPT:
+                return FakeResponse(200, self.remark)
+            if prompt == examiner.ENGLISH_PROMPT:
+                return FakeResponse(200, self.english)
+            return FakeResponse(200, self.chat.pop(0))
+        if url.endswith("/systemone"):
+            if "fact" in kwargs["json"]["state"]:
+                return FakeResponse(200, self.line)
+            return FakeResponse(200, self.prism.pop(0))
+        if url.endswith("/text-to-speech"):
+            return FakeResponse(200, self.speech)
+        if url.endswith("/speech-to-text"):
+            return FakeResponse(200, self.transcript)
+        if url.endswith("/job/parse"):
+            return FakeResponse(201, {"job_id": "job1", "status": "pending"})
+        if url.endswith("/job1/status"):
+            return FakeResponse(200, {"status": self.job_statuses.pop(0)})
+        if url.endswith("/job1/download-url"):
+            return FakeResponse(200, {"url": "https://files.example/output.zip"})
+        raise AssertionError("Unexpected address: " + url)
+
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        file = io.BytesIO()
+        with zipfile.ZipFile(file, "w") as archive:
+            archive.writestr("notes.pdf/notes.md", self.document)
+            archive.writestr("manifest.json", "{}")
+        return FakeResponse(200, content=file.getvalue())
+
+    def will_mark(self, *chances):
+        """Prepare Prism's marks for one answer."""
+        self.prism.append(prism_reply(*chances))
+
+    def sent_to(self, address):
+        return [kwargs["json"] for url, kwargs in self.calls if url.endswith(address)]
+
+    def chats(self, prompt):
+        """What we sent to the writer with this prompt."""
+        messages = [sent["messages"] for sent in self.sent_to("/chat/completions")]
+        return [user["content"] for system, user in messages if system["content"] == prompt]
+
 
 @pytest.fixture(autouse=True)
 def fake(monkeypatch):
     fake = FakeSarvam()
-    monkeypatch.setattr(sarvam_client.requests, "post", fake.post)
+    monkeypatch.setattr(sarvam_client.requests, "request", fake.request)
+    monkeypatch.setattr(sarvam_client.requests, "get", fake.get)
     monkeypatch.setattr(sarvam_client.time, "sleep", lambda seconds: None)
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     main.sessions.clear()
@@ -89,97 +165,275 @@ def client():
     return TestClient(main.app)
 
 
-def ask(client, fake):
-    fake.chat.append(sample("question.json"))
-    return client.post("/api/question", data={"notes": NOTES})
+def start(client, fake, question=None, **request):
+    fake.chat += [sample("topics.json"), question or question_reply()]
+    return client.post("/api/start", **(request or {"data": {"notes": NOTES}}))
 
 
-def answer(client, session_id, audio=b"fake audio"):
+def answer(client, session_id, audio=b"fake audio", url="/api/answer"):
     return client.post(
-        "/api/answer",
+        url,
         data={"session_id": session_id},
         files={"audio": ("answer", audio, "audio/webm;codecs=opus")},
     )
 
 
-# ---- The whole journey ----
+# ---- One question, with real saved replies ----
 
-def test_question_then_marked_answer(client, fake):
-    asked = ask(client, fake).json()
-    assert asked["question"].strip()
-    assert base64.b64decode(asked["audio"]).startswith(b"RIFF")
+def test_start_and_mark_with_real_replies(client, fake):
+    started = start(client, fake, sample("question.json")).json()
+    assert started["number"] == 1 and started["total"] == 6
+    assert 1 <= len(started["topics"]) <= 6
+    assert started["notes"] == NOTES
+    assert base64.b64decode(started["audio"]).startswith(b"RIFF")
 
-    fake.chat.append(sample("marking.json"))
-    reply = answer(client, asked["session_id"])
-    result = reply.json()
+    fake.prism.append(sample("prism_points.json"))
+    fake.line = sample("prism_line.json")
+    fake.remark, fake.english = sample("remark.json"), sample("english.json")
+    reply = answer(client, started["session_id"])
     assert reply.status_code == 200
+    result = reply.json()
     assert result["transcript"] == sample("transcript.json")["transcript"]
-    assert result["score"] in range(6)
-    assert examiner.quote_is_in_notes(result["evidence_quote"], NOTES)
+    assert result["spoken_feedback"].startswith(f"{result['score']} out of 5.")
+    assert result["evidence_quote"] in started["notes"]  # so the page can highlight it
 
-    url, sent = fake.calls[-2]  # the transcription call
-    assert sent["data"]["model"] == "saaras:v4"
-    assert sent["data"]["mode"] == "codemix"
+    sent = [kwargs for url, kwargs in fake.calls if url.endswith("/speech-to-text")][0]
+    assert sent["data"]["model"] == "saaras:v4" and sent["data"]["mode"] == "codemix"
     assert sent["files"]["file"][2] == "audio/webm"
     assert isinstance(json.loads(sent["data"]["keyterms"]), list)
 
 
 def test_key_never_reaches_the_browser(client, fake):
     assert "test-key" not in client.get("/").text
-    assert "test-key" not in ask(client, fake).text
+    assert "test-key" not in start(client, fake).text
+
+
+# ---- Uploads ----
+
+def upload(client, fake, content, name="notes.pdf"):
+    return start(client, fake, files={"file": (name, content)})
+
+
+def test_pdf_upload(client, fake):
+    reply = upload(client, fake, small_pdf(5))
+    assert reply.status_code == 200
+    assert reply.json()["notes"] == NOTES
+    sent = [kwargs for url, kwargs in fake.calls if url.endswith("/job/parse")][0]
+    assert sent["data"]["output_format"] == "md"
+    # The private download link must not be given our key.
+    download = [kwargs for url, kwargs in fake.calls if "files.example" in url][0]
+    assert "headers" not in download
+
+
+def test_photo_upload(client, fake):
+    assert upload(client, fake, b"\xff\xd8\xff fake photo", "notes.jpg").status_code == 200
+
+
+@pytest.mark.parametrize("content", [small_pdf(6), b"%PDF broken", b"just some text"])
+def test_bad_files_are_refused_before_spending(client, fake, content):
+    assert upload(client, fake, content).status_code == 400
+    assert fake.calls == []
+
+
+def test_unreadable_file_is_explained(client, fake):
+    fake.job_statuses = ["failed"]
+    reply = upload(client, fake, small_pdf())
+    assert reply.status_code == 422 and "paste" in reply.json()["detail"]
+
+
+def test_file_with_almost_no_text_is_explained(client, fake):
+    fake.document = "blur"
+    assert upload(client, fake, small_pdf()).status_code == 422
+
+
+def test_slow_document_gives_up(client, fake, monkeypatch):
+    monkeypatch.setattr(sarvam_client, "PARSE_WAIT", -1)
+    assert upload(client, fake, small_pdf()).status_code == 504
+
+
+# ---- The six-question viva ----
+
+def test_full_session(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    for number in range(1, 7):
+        fake.will_mark(0.9, 0.1)
+        result = answer(client, session_id).json()
+        assert result["last_question"] == (number == 6)
+        if number < 6:
+            fake.chat.append(question_reply(f"What is fact number {number}?"))
+        reply = client.post("/api/next", data={"session_id": session_id}).json()
+        assert reply["done"] == (number == 6)
+    assert reply["scores"] == [3] * 6
+
+
+def test_must_answer_before_next(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    assert client.post("/api/next", data={"session_id": session_id}).status_code == 400
+
+
+def test_failed_next_question_loses_nothing(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    fake.will_mark(0.9, 0.1)
+    answer(client, session_id)
+    fake.chat = [question_reply("...")] * 3
+    assert client.post("/api/next", data={"session_id": session_id}).status_code == 502
+    fake.chat = [question_reply("What is setup time?")]
+    assert client.post("/api/next", data={"session_id": session_id}).json()["number"] == 2
+
+
+def test_recording_again_replaces_the_mark(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    for chances in [(0.9, 0.1), (0.9, 0.9)]:
+        fake.will_mark(*chances)
+        answer(client, session_id)
+    checks = [sent for sent in fake.sent_to("/systemone") if "student_answer" in sent["state"]]
+    first, second = [sent["questions"] for sent in checks]
+    assert first == second and "point two" in first["1"]["instructions"]  # the same list
+    session = main.sessions[session_id]
+    assert session["current"]["mark"]["score"] == 5 and session["history"] == []
+
+
+def turn(topic, action, score):
+    return {"topic": topic, "action": action, "score": score}
+
+
+@pytest.mark.parametrize("history, expected", [
+    ([], ("new_topic", 0)),
+    ([turn(0, "new_topic", 3)], ("followup", 0)),
+    ([turn(0, "new_topic", 4)], ("new_topic", 1)),
+    ([turn(0, "new_topic", 5)], ("harder", 0)),
+    ([turn(0, "new_topic", 0), turn(0, "followup", 0)], ("new_topic", 1)),
+    ([turn(0, "new_topic", 4), turn(1, "new_topic", 1), turn(1, "followup", 1)], ("new_topic", 1)),
+])
+def test_what_to_ask_next(history, expected):
+    assert examiner.plan_next(history, 2) == expected
+
+
+def test_followup_is_about_the_missed_point(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    fake.will_mark(0.9, 0.3)  # not sure about point two, so ask about it
+    answer(client, session_id)
+    fake.chat.append(question_reply("Before or after which edge?"))
+    reply = client.post("/api/next", data={"session_id": session_id}).json()
+    assert reply["action"] == "followup"
+    assert "<missed>point two</missed>" in fake.chats(examiner.QUESTION_PROMPT)[-1]
+
+
+def test_repeated_question_is_retried(fake):
+    fake.chat = [question_reply("what is HOLD time"), question_reply("What is setup time?")]
+    result = examiner.make_question(NOTES, [HOLD_LINE], asked=["What is hold time?"])
+    assert result["question"] == "What is setup time?"
+
+
+# ---- Say it in English ----
+
+def test_english_answer_is_spoken_once(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    say = lambda: client.post("/api/say-english", data={"session_id": session_id})
+    assert say().status_code == 400  # nothing answered yet
+    fake.will_mark(0.9, 0.1)
+    answer(client, session_id)
+    assert say().json()["audio"]
+    calls = len(fake.calls)
+    assert say().json()["audio"] and len(fake.calls) == calls  # kept, not paid for twice
+
+
+def test_practice_compares_points_but_keeps_the_score(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    fake.will_mark(0.9, 0.1)
+    answer(client, session_id)
+    fake.prism.append(prism_reply(0.9, 0.9))
+    points = answer(client, session_id, url="/api/practice").json()["points"]
+    assert [(p["before"], p["after"]) for p in points] == [(True, True), (False, True)]
+    assert main.sessions[session_id]["current"]["mark"]["score"] == 3
+
+
+def test_wrong_answer_gets_no_interview_answer(fake):
+    fake.will_mark(0.1, 0.1)
+    assert mark()["interview_answer"] == ""
+    assert fake.chats(examiner.ENGLISH_PROMPT) == []
+
+
+def test_english_writer_never_sees_the_missed_points(fake):
+    fake.will_mark(0.9, 0.1)
+    examiner.mark_answer(NOTES, "Q?", ["the right one", "the missed one"], "answer")
+    sent = fake.chats(examiner.ENGLISH_PROMPT)[0]
+    assert "the right one" in sent and "the missed one" not in sent
+
+
+def test_full_answer_gets_nothing_added(fake):
+    fake.will_mark(0.9, 0.9)
+    result = mark()
+    assert result["interview_answer"] and result["added_point"] == ""
+
+
+def test_made_up_number_is_not_taught(fake):
+    fake.will_mark(0.9, 0.1)
+    fake.english = chat_reply(text="It is 999 ns.")
+    assert mark()["interview_answer"] == "a."  # the point itself is used instead
 
 
 # ---- Marking checks ----
 
-GOOD = {"score": 3, "missed_points": ["Hold time"],
-        "evidence_quote": "Hold time is the minimum time the data must stay stable after the clock edge."}
+def mark(answer="answer"):
+    return examiner.mark_answer(NOTES, "Q?", ["a", "b"], answer)
 
 
-def test_made_up_quote_is_retried(fake):
-    fake.chat = [chat_reply(**{**GOOD, "evidence_quote": "Made up line."}), chat_reply(**GOOD)]
-    result = examiner.mark_answer(NOTES, "Q?", ["Hold time"], "A")
-    assert result["evidence_quote"] == GOOD["evidence_quote"]
+def test_feedback_follows_the_students_language(fake):
+    fake.will_mark(0.9, 0.1)
+    mark("Data stable గా ఉండాలి")
+    assert "simple Telugu" in fake.chats(examiner.REMARK_PROMPT)[-1]
+    fake.will_mark(0.9, 0.1)
+    mark("Data must be stable")
+    assert "English only" in fake.chats(examiner.REMARK_PROMPT)[-1]
 
 
-def test_two_made_up_quotes_show_no_line(fake):
-    bad = chat_reply(**{**GOOD, "evidence_quote": "Made up line."})
-    fake.chat = [bad, copy.deepcopy(bad)]
-    result = examiner.mark_answer(NOTES, "Q?", ["Hold time"], "A")
+@pytest.mark.parametrize("results, score", [
+    (["right"], 5), (["missed"], 0), (["unsure"], 0),
+    (["right", "missed"], 3), (["right", "missed", "missed"], 2),
+    (["right", "right", "missed"], 3), (["right"] * 3 + ["unsure"], 4),
+])
+def test_score_comes_from_the_points(results, score):
+    assert examiner.work_out_score(results) == score
+
+
+def test_points_are_sorted_by_how_sure_prism_is(fake):
+    fake.prism = [prism_reply(0.5, 0.49, 0.21, 0.2)]
+    results = examiner.check_points("Q?", ["a", "b", "c", "d"], "answer")
+    assert results == ["right", "unsure", "unsure", "missed"]
+
+
+def test_unsure_points_are_shown_but_do_not_count(fake):
+    fake.will_mark(0.9, 0.3)
+    result = mark()
     assert result["score"] == 3
-    assert result["evidence_quote"] is None
+    assert result["unsure_points"] == ["b"] and result["missed_points"] == []
 
 
-@pytest.mark.parametrize("score", [-1, 6, 3.5, "3", True, None])
-def test_bad_scores_are_rejected(fake, score):
-    bad = chat_reply(**{**GOOD, "score": score})
-    fake.chat = [bad, copy.deepcopy(bad)]
-    with pytest.raises(sarvam_client.SarvamError):
-        examiner.mark_answer(NOTES, "Q?", ["Hold time"], "A")
+def test_supporting_line_is_taken_from_the_notes(fake):
+    fake.will_mark(0.9, 0.1)
+    result = mark()
+    assert result["evidence_quote"].endswith(HOLD_LINE) and result["added_point"] == HOLD_LINE
+    fake.will_mark(0.9, 0.1)
+    fake.line = line_reply("none")
+    result = mark()
+    assert result["evidence_quote"] is None and result["added_point"] == "b"
 
 
-def test_every_recording_is_marked_against_the_same_points(client, fake):
-    session_id = ask(client, fake).json()["session_id"]
-    needed = main.sessions[session_id]["needed_points"]
-    assert needed
-    for _ in range(2):  # record, then record again
-        fake.chat.append(sample("marking.json"))
-        assert answer(client, session_id).status_code == 200
-        sent_to_examiner = fake.calls[-1][1]["json"]["messages"][1]["content"]
-        assert "\n".join("- " + point for point in needed) in sent_to_examiner
+def test_mark_survives_if_the_words_fail(fake):
+    fake.will_mark(0.9, 0.1)
+    fake.remark = {"choices": [{"message": {"content": None}}]}
+    assert mark()["spoken_feedback"] == "3 out of 5. You missed: b"
 
 
-def test_cut_off_reply_is_retried(fake):
-    fake.chat = [{"choices": [{"message": {"content": None}}]}, chat_reply(**GOOD)]
-    assert examiner.mark_answer(NOTES, "Q?", ["Hold time"], "A")["score"] == 3
+def test_long_spoken_text_is_cut():
+    assert len(examiner.shorten("word " * 100)) <= 250
 
 
-def test_quote_check_ignores_spacing():
-    assert examiner.quote_is_in_notes("Hold  time is the\nminimum time", NOTES)
-    assert not examiner.quote_is_in_notes("   ", NOTES)
-
+# ---- Question checks ----
 
 def test_keyterms_are_short_and_from_the_notes():
-    terms = ["Setup time", "data must be stable", "transistor", "Setup time", " hold time "]
+    terms = ["Setup time", "data must be stable before", "transistor", "Setup time", " hold time "]
     assert examiner.clean_keyterms(terms, NOTES) == ["Setup time", "hold time"]
 
 
@@ -189,29 +443,22 @@ def test_unusable_questions_are_refused():
     assert not examiner.is_good_question("What is the period for the given example?")
 
 
-def test_unusable_question_is_retried(fake):
-    bad = chat_reply(question="...", needed_points=["x"], keyterms=[])
-    fake.chat = [bad, sample("question.json")]
-    assert examiner.make_question(NOTES)[0] != "..."
+def test_expected_answer_with_a_wrong_sum_is_retried(fake):
+    fake.chat = [question_reply(needed=["14 ns"]), question_reply(needed=["8 ns"])]
+    result = examiner.make_question("1 ns + 6 ns + 1 ns = 8 ns", ["1 ns + 6 ns + 1 ns = 8 ns"])
+    assert result["needed_points"] == ["8 ns"]
 
 
-def test_expected_answer_with_a_wrong_sum_is_refused():
-    notes = "1 ns clock-to-Q + 6 ns logic + 1 ns setup = 8 ns"
-    assert examiner.numbers_are_in_notes(["8 ns"], notes)
-    assert examiner.numbers_are_in_notes(["present state"], notes)
-    assert not examiner.numbers_are_in_notes(["14 ns"], notes)
-
-
-def test_focus_is_a_real_line_and_not_a_heading():
-    notes = "# Digital Electronics Notes for the Viva\n" + NOTES
-    for _ in range(20):
-        assert examiner.pick_focus(notes) in NOTES
+def test_viva_goes_on_if_topics_fail(fake):
+    fake.chat = [chat_reply(topics=[])] * 2
+    topics = examiner.find_topics("# A heading that is quite long\n" + HOLD_LINE)
+    assert topics == [{"name": "Your notes", "lines": [HOLD_LINE]}]
 
 
 # ---- Things that go wrong ----
 
 def test_silent_recording_is_not_marked(client, fake):
-    session_id = ask(client, fake).json()["session_id"]
+    session_id = start(client, fake).json()["session_id"]
     fake.transcript = {"transcript": " . "}
     calls_before = len(fake.calls)
     assert answer(client, session_id).status_code == 400
@@ -219,42 +466,38 @@ def test_silent_recording_is_not_marked(client, fake):
 
 
 def test_empty_recording_and_old_session(client, fake):
-    session_id = ask(client, fake).json()["session_id"]
+    session_id = start(client, fake).json()["session_id"]
     assert answer(client, session_id, b"").status_code == 400
     assert answer(client, "unknown").status_code == 404
 
 
 def test_short_notes_are_refused(client, fake):
-    assert client.post("/api/question", data={"notes": "hi"}).status_code == 400
+    assert client.post("/api/start", data={"notes": "hi"}).status_code == 400
     assert fake.calls == []
 
 
 def test_no_credits_is_not_retried(client, fake):
-    fake.errors = [402]
-    reply = client.post("/api/question", data={"notes": NOTES})
-    assert reply.status_code == 402
-    assert "credits" in reply.json()["detail"]
+    fake.errors = {"/chat": [402]}
+    reply = client.post("/api/start", data={"notes": NOTES})
+    assert reply.status_code == 402 and "credits" in reply.json()["detail"]
     assert len(fake.calls) == 1
 
 
 def test_rate_limit_waits_and_retries(client, fake):
-    fake.errors = [429]
-    assert ask(client, fake).status_code == 200
+    fake.errors = {"/chat": [429]}
+    assert start(client, fake).status_code == 200
 
 
 def test_question_still_shows_if_voice_fails(client, fake):
-    fake.speech = None
-    real_post = fake.post
+    fake.errors = {"/text-to-speech": [400]}
+    reply = start(client, fake)
+    assert reply.status_code == 200 and reply.json()["audio"] is None
 
-    def post(url, **kwargs):
-        if url.endswith("/text-to-speech"):
-            return FakeResponse(400, {"error": "test"})
-        return real_post(url, **kwargs)
 
-    sarvam_client.requests.post = post  # the fixture puts the original back
-    reply = ask(client, fake)
-    assert reply.status_code == 200
-    assert reply.json()["audio"] is None
+def test_telugu_feedback_uses_the_telugu_setting(fake):
+    sarvam_client.speak("మీరు hold time చెప్పలేదు.")
+    sarvam_client.speak("You missed hold time.")
+    assert [kwargs["json"]["language_code"] for _, kwargs in fake.calls] == ["te-IN", "en-IN"]
 
 
 def test_speech_in_two_pieces_is_joined(fake):

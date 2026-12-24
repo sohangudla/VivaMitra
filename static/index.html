@@ -5,52 +5,98 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VivaMitra</title>
   <style>
-    body { font-family: sans-serif; max-width: 700px; margin: 20px auto; padding: 0 16px; line-height: 1.5; }
+    body { font-family: sans-serif; max-width: 1100px; margin: 20px auto; padding: 0 16px; line-height: 1.5; }
     textarea { width: 100%; height: 200px; box-sizing: border-box; font: inherit; }
     button { font: inherit; padding: 8px 14px; margin: 8px 8px 8px 0; }
     audio { display: block; width: 100%; }
+    [hidden] { display: none !important; }
     #status { min-height: 1.5em; font-weight: bold; }
+    #viva { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    #notesText { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 75vh; overflow-y: auto; border: 1px solid #999; padding: 12px; }
+    .added { border-left: 4px solid #999; padding-left: 10px; }
+    @media (max-width: 700px) {
+      #viva { grid-template-columns: 1fr; }
+      #notesText { max-height: 45vh; }
+    }
   </style>
 </head>
 <body>
   <h1>VivaMitra</h1>
 
-  <label for="notes">Paste your notes:</label>
-  <textarea id="notes" maxlength="20000"></textarea>
-  <button id="askButton">Ask me a question</button>
+  <section id="startBox">
+    <label for="notes">Paste your notes:</label>
+    <textarea id="notes" maxlength="20000"></textarea>
+    <p>
+      <label for="file">Or choose a PDF (maximum 5 pages) or a photo:</label>
+      <input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg">
+    </p>
+    <button id="startButton">Start viva</button>
+  </section>
 
   <p id="status" role="status"></p>
 
-  <section id="questionBox" hidden>
-    <h2>Question</h2>
-    <p id="question"></p>
-    <audio id="questionAudio" controls></audio>
-    <button id="recordButton">Record answer</button>
-    <button id="stopButton" disabled>Stop</button>
-    <span id="countdown"></span>
-  </section>
+  <div id="viva" hidden>
+    <main>
+      <h2 id="progress"></h2>
+      <p id="question"></p>
+      <audio id="questionAudio" controls></audio>
+      <button id="recordButton">Record answer</button>
+      <button id="stopButton">Stop</button>
+      <button id="nextButton">Next question</button>
+      <span id="countdown"></span>
 
-  <section id="resultBox" hidden>
-    <h2>Result</h2>
-    <h3>What I heard</h3>
-    <p id="transcript"></p>
-    <h3>Score</h3>
-    <p id="score"></p>
-    <h3>What you missed</h3>
-    <ul id="missed"></ul>
-    <h3>Supporting line from your notes</h3>
-    <blockquote id="evidence"></blockquote>
-  </section>
+      <section id="resultBox" hidden>
+        <h3>What I heard</h3>
+        <p id="transcript"></p>
+        <h3>Score</h3>
+        <p id="feedback"></p>
+        <audio id="feedbackAudio" controls></audio>
+        <h3>What was right</h3>
+        <ul id="correct"></ul>
+        <h3>What you missed</h3>
+        <ul id="missed"></ul>
+        <div id="unsureBox">
+          <h3>I was not sure about</h3>
+          <ul id="unsure"></ul>
+          <p>This did not count. If you did say it, record again and explain it more clearly.</p>
+        </div>
+        <h3>Supporting line from your notes</h3>
+        <blockquote id="evidence"></blockquote>
+
+        <section id="englishBox">
+          <h3>Say it in English</h3>
+          <p id="english"></p>
+          <p id="added" class="added"><b>Added from your notes:</b> <span id="addedText"></span></p>
+          <button id="hearButton">Hear it</button>
+          <button id="practiseButton">Practise saying it</button>
+          <audio id="englishAudio" controls hidden></audio>
+          <div id="practiceBox" hidden>
+            <p>You said: <span id="practiceTranscript"></span></p>
+            <ul id="practicePoints"></ul>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <aside>
+      <h2>Your notes</h2>
+      <p>Topics: <span id="topics"></span></p>
+      <div id="notesText" tabindex="0"></div>
+    </aside>
+  </div>
 
   <script>
     const MAX_SECONDS = 28;
     const el = (id) => document.getElementById(id);
     let sessionId = null;
+    let notes = "";
     let recorder = null;
-    let timer = null;
 
-    // Send a form to our own server and return its JSON reply.
-    async function send(url, form) {
+    // ---- Talking to our own server ----
+
+    async function send(url, fields) {
+      const form = new FormData();
+      for (const [name, value] of Object.entries(fields)) form.append(name, value);
       let response;
       try {
         response = await fetch(url, { method: "POST", body: form });
@@ -64,106 +110,211 @@
       return data;
     }
 
-    // Lock the buttons while the app is working or recording.
-    function setButtons({ ask, record, stop }) {
-      el("askButton").disabled = !ask;
-      el("recordButton").disabled = !record;
-      el("stopButton").disabled = !stop;
+    // ---- Small helpers for the page ----
+
+    // Only these buttons can be clicked. All the others are locked.
+    function allow(...names) {
+      for (const button of document.querySelectorAll("button")) {
+        button.disabled = !names.includes(button.id);
+      }
+    }
+    function allowAfterMark() {
+      allow("startButton", "recordButton", "nextButton", "hearButton", "practiseButton");
     }
 
-    el("askButton").onclick = async () => {
-      setButtons({ ask: false, record: false, stop: false });
-      el("status").textContent = "Preparing a question...";
-      el("questionAudio").pause();
-      const form = new FormData();
-      form.append("notes", el("notes").value);
+    function showList(list, items, emptyText) {
+      list.replaceChildren(...(items.length ? items : [emptyText]).map((text) => {
+        const item = document.createElement("li");
+        item.textContent = text; // plain text, so nothing can run as code
+        return item;
+      }));
+    }
+
+    function silence() {
+      for (const audio of document.querySelectorAll("audio")) audio.pause();
+    }
+    function play(audio, sound) {
+      silence();
+      audio.hidden = !sound;
+      if (!sound) return;
+      audio.src = "data:audio/wav;base64," + sound;
+      audio.play().catch(() => {}); // if the browser blocks it, the play button works
+    }
+
+    // Show the notes, with the supporting line highlighted and scrolled into view.
+    function showNotes(quote) {
+      const start = quote ? notes.indexOf(quote) : -1;
+      if (start < 0) {
+        el("notesText").textContent = notes;
+        return;
+      }
+      const mark = document.createElement("mark");
+      mark.textContent = quote;
+      el("notesText").replaceChildren(notes.slice(0, start), mark, notes.slice(start + quote.length));
+      const box = el("notesText"); // scroll only the notes, not the whole page
+      box.scrollTo({ top: mark.offsetTop - box.offsetTop - box.clientHeight / 3, behavior: "smooth" });
+    }
+
+    function showQuestion(data) {
+      const kind = { followup: " (follow-up)", harder: " (harder)" }[data.action] || "";
+      el("progress").textContent = `Question ${data.number} of ${data.total}: ${data.topic}${kind}`;
+      el("question").textContent = data.question;
+      el("resultBox").hidden = true;
+      showNotes(null);
+      play(el("questionAudio"), data.audio);
+      el("status").textContent = data.audio ? "" : "The voice is not available, so please read the question.";
+      allow("startButton", "recordButton");
+    }
+
+    // ---- Start and next question ----
+
+    el("startButton").onclick = async () => {
+      const file = el("file").files[0];
+      allow();
+      silence();
+      el("status").textContent = file ? "Reading your file. This can take a minute..." : "Preparing your viva...";
       try {
-        const data = await send("/api/question", form);
+        const data = await send("/api/start", file ? { file } : { notes: el("notes").value });
         sessionId = data.session_id;
-        el("question").textContent = data.question;
-        el("questionBox").hidden = false;
-        el("resultBox").hidden = true;
-        el("questionAudio").hidden = !data.audio;
-        el("status").textContent = data.audio ? "" : "The voice is not available, so please read the question.";
-        if (data.audio) {
-          el("questionAudio").src = "data:audio/wav;base64," + data.audio;
-          // Some browsers block automatic sound. The play button still works.
-          el("questionAudio").play().catch(() => {});
-        }
+        notes = data.notes;
+        el("topics").textContent = data.topics.join(", ");
+        el("viva").hidden = false;
+        showQuestion(data);
       } catch (error) {
         el("status").textContent = error.message;
+        allow("startButton");
       }
-      setButtons({ ask: true, record: sessionId !== null, stop: false });
     };
 
-    el("recordButton").onclick = async () => {
-      setButtons({ ask: false, record: false, stop: false });
-      el("questionAudio").pause();
+    el("nextButton").onclick = async () => {
+      allow();
+      silence();
+      el("status").textContent = "Preparing the next question...";
+      try {
+        const data = await send("/api/next", { session_id: sessionId });
+        if (!data.done) return showQuestion(data);
+        el("status").textContent = `Viva finished. Your scores: ${data.scores.join(", ")} (each out of 5).`;
+        allow("startButton");
+      } catch (error) {
+        el("status").textContent = error.message;
+        allowAfterMark();
+      }
+    };
+
+    // ---- Recording ----
+
+    // Record up to 28 seconds, then give the recording to `whenDone`.
+    async function record(whenDone, whenBlocked) {
+      allow();
+      silence();
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch {
         el("status").textContent = "I cannot use the microphone. Allow it in the browser's address bar, then try again.";
-        setButtons({ ask: true, record: true, stop: false });
-        return;
+        return whenBlocked();
       }
 
       const pieces = [];
+      let secondsLeft = MAX_SECONDS;
+      const showTime = () => { el("countdown").textContent = secondsLeft + " seconds left"; };
+      const timer = setInterval(() => {
+        secondsLeft -= 1;
+        showTime();
+        if (secondsLeft <= 0) stopRecording();
+      }, 1000);
+
       recorder = new MediaRecorder(stream);
       recorder.ondataavailable = (event) => pieces.push(event.data);
       recorder.onstop = () => {
         clearInterval(timer);
         el("countdown").textContent = "";
         stream.getTracks().forEach((track) => track.stop()); // switch the microphone off
-        sendAnswer(new Blob(pieces, { type: recorder.mimeType }));
+        allow();
+        whenDone(new Blob(pieces, { type: recorder.mimeType }));
       };
       recorder.start();
-
-      let secondsLeft = MAX_SECONDS;
+      showTime();
       el("status").textContent = "Recording...";
-      el("countdown").textContent = secondsLeft + " seconds left";
-      setButtons({ ask: false, record: false, stop: true });
-      timer = setInterval(() => {
-        secondsLeft -= 1;
-        el("countdown").textContent = secondsLeft + " seconds left";
-        if (secondsLeft <= 0) stopRecording();
-      }, 1000);
-    };
+      allow("stopButton");
+    }
 
     function stopRecording() {
       if (recorder && recorder.state === "recording") recorder.stop();
     }
     el("stopButton").onclick = stopRecording;
 
-    async function sendAnswer(recording) {
-      setButtons({ ask: false, record: false, stop: false });
-      el("status").textContent = "Marking your answer. This can take up to a minute...";
-      el("resultBox").hidden = true;
-      const form = new FormData();
-      form.append("session_id", sessionId);
-      form.append("audio", recording, "answer");
+    // ---- Answering ----
+
+    el("recordButton").onclick = () => {
+      const alreadyMarked = !el("resultBox").hidden;
+      const goBack = () => (alreadyMarked ? allowAfterMark() : allow("startButton", "recordButton"));
+      record(async (audio) => {
+        el("status").textContent = "Marking your answer...";
+        try {
+          showMark(await send("/api/answer", { session_id: sessionId, audio }));
+          allowAfterMark();
+        } catch (error) {
+          el("status").textContent = error.message;
+          goBack();
+        }
+      }, goBack);
+    };
+
+    function showMark(data) {
+      el("transcript").textContent = data.transcript;
+      el("feedback").textContent = data.spoken_feedback;
+      showList(el("correct"), data.correct_points, "Nothing yet.");
+      showList(el("missed"), data.missed_points, "Nothing.");
+      showList(el("unsure"), data.unsure_points, "");
+      el("unsureBox").hidden = !data.unsure_points.length;
+      el("evidence").textContent = data.evidence_quote || "No supporting line found";
+
+      el("english").textContent = data.interview_answer;
+      el("addedText").textContent = data.added_point;
+      el("added").hidden = !data.added_point;
+      el("englishBox").hidden = !data.interview_answer && !data.added_point;
+      el("englishAudio").hidden = true;
+      el("practiceBox").hidden = true;
+
+      el("nextButton").textContent = data.last_question ? "Finish viva" : "Next question";
+      el("status").textContent = "If I heard you wrong, record again. Otherwise go on.";
+      el("resultBox").hidden = false;
+      showNotes(data.evidence_quote);
+      play(el("feedbackAudio"), data.feedback_audio);
+    }
+
+    // ---- Say it in English ----
+
+    el("hearButton").onclick = async () => {
+      allow();
       try {
-        showResult(await send("/api/answer", form));
-        el("status").textContent = "Done. You can record again, or ask for a new question.";
+        play(el("englishAudio"), (await send("/api/say-english", { session_id: sessionId })).audio);
       } catch (error) {
         el("status").textContent = error.message;
       }
-      setButtons({ ask: true, record: true, stop: false });
-    }
+      allowAfterMark();
+    };
 
-    // textContent shows everything as plain text, so nothing can run as code.
-    function showResult(data) {
-      el("transcript").textContent = data.transcript;
-      el("score").textContent = data.score + " out of 5";
-      const missed = data.missed_points.length ? data.missed_points : ["Nothing important."];
-      el("missed").replaceChildren(...missed.map((point) => {
-        const item = document.createElement("li");
-        item.textContent = point;
-        return item;
-      }));
-      el("evidence").textContent = data.evidence_quote || "No supporting line found";
-      el("resultBox").hidden = false;
-    }
+    el("practiseButton").onclick = () => {
+      record(async (audio) => {
+        el("status").textContent = "Checking your practice...";
+        try {
+          const data = await send("/api/practice", { session_id: sessionId, audio });
+          const word = (covered) => (covered ? "covered" : "missed");
+          el("practiceTranscript").textContent = data.transcript;
+          showList(el("practicePoints"), data.points.map((point) =>
+            `${point.text}: ${word(point.before)} before, ${word(point.after)} now`), "");
+          el("practiceBox").hidden = false;
+          el("status").textContent = "Practice checked. Your score has not changed.";
+        } catch (error) {
+          el("status").textContent = error.message;
+        }
+        allowAfterMark();
+      }, allowAfterMark);
+    };
+
+    allow("startButton");
   </script>
 </body>
 </html>
