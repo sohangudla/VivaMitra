@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VivaMitra</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 20px auto; padding: 0 16px; line-height: 1.5; }
+    textarea { width: 100%; height: 200px; box-sizing: border-box; font: inherit; }
+    button { font: inherit; padding: 8px 14px; margin: 8px 8px 8px 0; }
+    audio { display: block; width: 100%; }
+    #status { min-height: 1.5em; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>VivaMitra</h1>
+
+  <label for="notes">Paste your notes:</label>
+  <textarea id="notes" maxlength="20000"></textarea>
+  <button id="askButton">Ask me a question</button>
+
+  <p id="status" role="status"></p>
+
+  <section id="questionBox" hidden>
+    <h2>Question</h2>
+    <p id="question"></p>
+    <audio id="questionAudio" controls></audio>
+    <button id="recordButton">Record answer</button>
+    <button id="stopButton" disabled>Stop</button>
+    <span id="countdown"></span>
+  </section>
+
+  <section id="resultBox" hidden>
+    <h2>Result</h2>
+    <h3>What I heard</h3>
+    <p id="transcript"></p>
+    <h3>Score</h3>
+    <p id="score"></p>
+    <h3>What you missed</h3>
+    <ul id="missed"></ul>
+    <h3>Supporting line from your notes</h3>
+    <blockquote id="evidence"></blockquote>
+  </section>
+
+  <script>
+    const MAX_SECONDS = 28;
+    const el = (id) => document.getElementById(id);
+    let sessionId = null;
+    let recorder = null;
+    let timer = null;
+
+    // Send a form to our own server and return its JSON reply.
+    async function send(url, form) {
+      let response;
+      try {
+        response = await fetch(url, { method: "POST", body: form });
+      } catch {
+        throw new Error("Could not reach the app. Is the server running?");
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
+      }
+      return data;
+    }
+
+    // Lock the buttons while the app is working or recording.
+    function setButtons({ ask, record, stop }) {
+      el("askButton").disabled = !ask;
+      el("recordButton").disabled = !record;
+      el("stopButton").disabled = !stop;
+    }
+
+    el("askButton").onclick = async () => {
+      setButtons({ ask: false, record: false, stop: false });
+      el("status").textContent = "Preparing a question...";
+      el("questionAudio").pause();
+      const form = new FormData();
+      form.append("notes", el("notes").value);
+      try {
+        const data = await send("/api/question", form);
+        sessionId = data.session_id;
+        el("question").textContent = data.question;
+        el("questionBox").hidden = false;
+        el("resultBox").hidden = true;
+        el("questionAudio").hidden = !data.audio;
+        el("status").textContent = data.audio ? "" : "The voice is not available, so please read the question.";
+        if (data.audio) {
+          el("questionAudio").src = "data:audio/wav;base64," + data.audio;
+          // Some browsers block automatic sound. The play button still works.
+          el("questionAudio").play().catch(() => {});
+        }
+      } catch (error) {
+        el("status").textContent = error.message;
+      }
+      setButtons({ ask: true, record: sessionId !== null, stop: false });
+    };
+
+    el("recordButton").onclick = async () => {
+      setButtons({ ask: false, record: false, stop: false });
+      el("questionAudio").pause();
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        el("status").textContent = "I cannot use the microphone. Allow it in the browser's address bar, then try again.";
+        setButtons({ ask: true, record: true, stop: false });
+        return;
+      }
+
+      const pieces = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (event) => pieces.push(event.data);
+      recorder.onstop = () => {
+        clearInterval(timer);
+        el("countdown").textContent = "";
+        stream.getTracks().forEach((track) => track.stop()); // switch the microphone off
+        sendAnswer(new Blob(pieces, { type: recorder.mimeType }));
+      };
+      recorder.start();
+
+      let secondsLeft = MAX_SECONDS;
+      el("status").textContent = "Recording...";
+      el("countdown").textContent = secondsLeft + " seconds left";
+      setButtons({ ask: false, record: false, stop: true });
+      timer = setInterval(() => {
+        secondsLeft -= 1;
+        el("countdown").textContent = secondsLeft + " seconds left";
+        if (secondsLeft <= 0) stopRecording();
+      }, 1000);
+    };
+
+    function stopRecording() {
+      if (recorder && recorder.state === "recording") recorder.stop();
+    }
+    el("stopButton").onclick = stopRecording;
+
+    async function sendAnswer(recording) {
+      setButtons({ ask: false, record: false, stop: false });
+      el("status").textContent = "Marking your answer. This can take up to 30 seconds...";
+      el("resultBox").hidden = true;
+      const form = new FormData();
+      form.append("session_id", sessionId);
+      form.append("audio", recording, "answer");
+      try {
+        showResult(await send("/api/answer", form));
+        el("status").textContent = "Done. You can record again, or ask for a new question.";
+      } catch (error) {
+        el("status").textContent = error.message;
+      }
+      setButtons({ ask: true, record: true, stop: false });
+    }
+
+    // textContent shows everything as plain text, so nothing can run as code.
+    function showResult(data) {
+      el("transcript").textContent = data.transcript;
+      el("score").textContent = data.score + " out of 5";
+      const missed = data.missed_points.length ? data.missed_points : ["Nothing important."];
+      el("missed").replaceChildren(...missed.map((point) => {
+        const item = document.createElement("li");
+        item.textContent = point;
+        return item;
+      }));
+      el("evidence").textContent = data.evidence_quote || "No supporting line found";
+      el("resultBox").hidden = false;
+    }
+  </script>
+</body>
+</html>

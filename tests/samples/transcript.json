@@ -1,0 +1,6 @@
+{
+  "language_code": "te-IN",
+  "language_probability": 1,
+  "request_id": "20261224_f4cae584-df2c-448c-a45f-dfdb047dd776",
+  "transcript": "Setup time అంటే clock edge-కి ముందు data stable-గా ఉండాలి. Hold time అంటే clock edge తర్వాత కూడా data stable-గా ఉండాలి. లేకపోతే flip-flop metastability-లోకి వెళ్తుంది."
+}

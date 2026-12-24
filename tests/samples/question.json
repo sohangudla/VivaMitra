@@ -1,0 +1,29 @@
+{
+  "id": "20261224_dbd9e6e8-6859-445c-9d8d-c497d7959492",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "content": "{\"question\": \"What is setup time?\", \"keyterms\": [\"setup time\", \"hold time\", \"metastability\", \"flip-flop\", \"two flip-flop synchronizer\"]}",
+        "refusal": null,
+        "role": "assistant"
+      },
+      "finish_reason": "stop",
+      "logprobs": null
+    }
+  ],
+  "created": 1798132302,
+  "model": "sarvam-105b",
+  "object": "chat.completion",
+  "usage": {
+    "prompt_tokens": 231,
+    "completion_tokens": 40,
+    "total_tokens": 271,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    }
+  }
+}
