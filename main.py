@@ -20,7 +20,7 @@ MAX_AUDIO = 5_000_000  # bytes, far more than 28 seconds needs
 MAX_SESSIONS = 100
 
 app = FastAPI()
-sessions = {}  # session id -> notes, question and keyterms (lost on restart)
+sessions = {}  # session id -> notes, question, needed points, keyterms (lost on restart)
 
 
 @app.exception_handler(SarvamError)
@@ -41,7 +41,7 @@ def ask_question(notes: str = Form("")):
     if len(notes) > MAX_NOTES:
         raise HTTPException(400, "These notes are too long. Please paste a shorter part.")
 
-    question, keyterms = examiner.make_question(notes)
+    question, needed_points, keyterms = examiner.make_question(notes)
 
     # If only the voice fails, the student can still read the question.
     try:
@@ -53,7 +53,12 @@ def ask_question(notes: str = Form("")):
     if len(sessions) >= MAX_SESSIONS:
         sessions.pop(next(iter(sessions)))  # forget the oldest session
     session_id = uuid.uuid4().hex
-    sessions[session_id] = {"notes": notes, "question": question, "keyterms": keyterms}
+    sessions[session_id] = {
+        "notes": notes,
+        "question": question,
+        "needed_points": needed_points,
+        "keyterms": keyterms,
+    }
     return {"session_id": session_id, "question": question, "audio": audio}
 
 
@@ -75,5 +80,7 @@ def answer_question(session_id: str = Form(...), audio: UploadFile = File(...)):
     if not any(character.isalnum() for character in transcript):
         raise HTTPException(400, "I could not hear an answer, so it was not marked. Please record again.")
 
-    result = examiner.mark_answer(session["notes"], session["question"], transcript)
+    result = examiner.mark_answer(
+        session["notes"], session["question"], session["needed_points"], transcript
+    )
     return {"transcript": transcript, **result}

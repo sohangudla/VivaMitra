@@ -137,14 +137,14 @@ GOOD = {"score": 3, "missed_points": ["Hold time"],
 
 def test_made_up_quote_is_retried(fake):
     fake.chat = [chat_reply(**{**GOOD, "evidence_quote": "Made up line."}), chat_reply(**GOOD)]
-    result = examiner.mark_answer(NOTES, "Q?", "A")
+    result = examiner.mark_answer(NOTES, "Q?", ["Hold time"], "A")
     assert result["evidence_quote"] == GOOD["evidence_quote"]
 
 
 def test_two_made_up_quotes_show_no_line(fake):
     bad = chat_reply(**{**GOOD, "evidence_quote": "Made up line."})
     fake.chat = [bad, copy.deepcopy(bad)]
-    result = examiner.mark_answer(NOTES, "Q?", "A")
+    result = examiner.mark_answer(NOTES, "Q?", ["Hold time"], "A")
     assert result["score"] == 3
     assert result["evidence_quote"] is None
 
@@ -154,12 +154,23 @@ def test_bad_scores_are_rejected(fake, score):
     bad = chat_reply(**{**GOOD, "score": score})
     fake.chat = [bad, copy.deepcopy(bad)]
     with pytest.raises(sarvam_client.SarvamError):
-        examiner.mark_answer(NOTES, "Q?", "A")
+        examiner.mark_answer(NOTES, "Q?", ["Hold time"], "A")
+
+
+def test_every_recording_is_marked_against_the_same_points(client, fake):
+    session_id = ask(client, fake).json()["session_id"]
+    needed = main.sessions[session_id]["needed_points"]
+    assert needed
+    for _ in range(2):  # record, then record again
+        fake.chat.append(sample("marking.json"))
+        assert answer(client, session_id).status_code == 200
+        sent_to_examiner = fake.calls[-1][1]["json"]["messages"][1]["content"]
+        assert "\n".join("- " + point for point in needed) in sent_to_examiner
 
 
 def test_cut_off_reply_is_retried(fake):
     fake.chat = [{"choices": [{"message": {"content": None}}]}, chat_reply(**GOOD)]
-    assert examiner.mark_answer(NOTES, "Q?", "A")["score"] == 3
+    assert examiner.mark_answer(NOTES, "Q?", ["Hold time"], "A")["score"] == 3
 
 
 def test_quote_check_ignores_spacing():
@@ -170,6 +181,31 @@ def test_quote_check_ignores_spacing():
 def test_keyterms_are_short_and_from_the_notes():
     terms = ["Setup time", "data must be stable", "transistor", "Setup time", " hold time "]
     assert examiner.clean_keyterms(terms, NOTES) == ["Setup time", "hold time"]
+
+
+def test_unusable_questions_are_refused():
+    assert examiner.is_good_question("What is hold time?")
+    assert not examiner.is_good_question("...")
+    assert not examiner.is_good_question("What is the period for the given example?")
+
+
+def test_unusable_question_is_retried(fake):
+    bad = chat_reply(question="...", needed_points=["x"], keyterms=[])
+    fake.chat = [bad, sample("question.json")]
+    assert examiner.make_question(NOTES)[0] != "..."
+
+
+def test_expected_answer_with_a_wrong_sum_is_refused():
+    notes = "1 ns clock-to-Q + 6 ns logic + 1 ns setup = 8 ns"
+    assert examiner.numbers_are_in_notes(["8 ns"], notes)
+    assert examiner.numbers_are_in_notes(["present state"], notes)
+    assert not examiner.numbers_are_in_notes(["14 ns"], notes)
+
+
+def test_focus_is_a_real_line_and_not_a_heading():
+    notes = "# Digital Electronics Notes for the Viva\n" + NOTES
+    for _ in range(20):
+        assert examiner.pick_focus(notes) in NOTES
 
 
 # ---- Things that go wrong ----

@@ -1,10 +1,10 @@
 {
-  "id": "20261224_dbd9e6e8-6859-445c-9d8d-c497d7959492",
+  "id": "20261224_553b7b2f-23a2-480c-96a7-72d39ba2f3e6",
   "choices": [
     {
       "index": 0,
       "message": {
-        "content": "{\"question\": \"What is setup time?\", \"keyterms\": [\"setup time\", \"hold time\", \"metastability\", \"flip-flop\", \"two flip-flop synchronizer\"]}",
+        "content": "{\"question\": \"Define setup time in digital circuits.\", \"needed_points\": [\"minimum time the data must be stable before the clock edge\"], \"keyterms\": [\"setup time\", \"clock edge\", \"hold time\", \"metastability\", \"flip-flop\", \"two flip-flop synchronizer\"]}",
         "refusal": null,
         "role": "assistant"
       },
@@ -12,15 +12,15 @@
       "logprobs": null
     }
   ],
-  "created": 1798132302,
+  "created": 1798135904,
   "model": "sarvam-105b",
   "object": "chat.completion",
   "usage": {
-    "prompt_tokens": 231,
-    "completion_tokens": 40,
-    "total_tokens": 271,
+    "prompt_tokens": 299,
+    "completion_tokens": 63,
+    "total_tokens": 362,
     "prompt_tokens_details": {
-      "cached_tokens": 128
+      "cached_tokens": 224
     },
     "completion_tokens_details": {
       "reasoning_tokens": 0

@@ -137,7 +137,7 @@
 
     async function sendAnswer(recording) {
       setButtons({ ask: false, record: false, stop: false });
-      el("status").textContent = "Marking your answer. This can take up to 30 seconds...";
+      el("status").textContent = "Marking your answer. This can take up to a minute...";
       el("resultBox").hidden = true;
       const form = new FormData();
       form.append("session_id", sessionId);
