@@ -14,7 +14,7 @@ FOLDER = Path(__file__).parent / "sample"
 notes = (FOLDER / "notes.md").read_text(encoding="utf-8").strip()
 topics = examiner.find_topics(notes)
 first = main.ask_next(notes, topics, [], [])
-first["audio"] = main.speak_or_none(first["question"])
+first["audio"] = main.speak_or_none(first["question"], "en-IN")
 if first["audio"] is None:
     raise SystemExit("The voice failed, so nothing was saved. Please run this again.")
 

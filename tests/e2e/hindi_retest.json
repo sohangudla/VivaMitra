@@ -1,0 +1,13 @@
+{
+  "question": "What is setup time?",
+  "correct_score": 5,
+  "correct_points": [
+    "Setup time is the minimum time that input data must stay stable before the active clock edge."
+  ],
+  "correct_missed": [],
+  "reversed_score": 0,
+  "reversed_points": [],
+  "reversed_missed": [
+    "Setup time is the minimum time that input data must stay stable before the active clock edge."
+  ]
+}

@@ -1,0 +1,67 @@
+[
+  {
+    "name": "Part2.1a Start with pasted notes",
+    "status": "PASSED",
+    "detail": "pageerrors=0"
+  },
+  {
+    "name": "Part2.1b Start with file upload & remove",
+    "status": "PASSED",
+    "detail": ""
+  },
+  {
+    "name": "Part2.1c Start with dropped file",
+    "status": "PASSED",
+    "detail": ""
+  },
+  {
+    "name": "Part2.1d Start with sample notes",
+    "status": "PASSED",
+    "detail": ""
+  },
+  {
+    "name": "Part2.2 All 7 languages sent & saved across reload",
+    "status": "PASSED",
+    "detail": "te-IN, hi-IN, ta-IN, kn-IN, ml-IN, mr-IN, bn-IN"
+  },
+  {
+    "name": "Part2.3 & 2.4 Full 6-Q viva, highlight, report, Hear it, Practise, Weak topics, New viva",
+    "status": "PASSED",
+    "detail": ""
+  },
+  {
+    "name": "Part2.5 Fake mic countdown, Stop button & 28s auto-stop",
+    "status": "PASSED",
+    "detail": "c1=28 -> c2=27, autostop ok"
+  },
+  {
+    "name": "Part2.6a Error: microphone blocked fallback",
+    "status": "PASSED",
+    "detail": ""
+  },
+  {
+    "name": "Part2.6b Errors: silent, empty, very long, server down, daily limit",
+    "status": "PASSED",
+    "detail": ""
+  },
+  {
+    "name": "Part2.7 Double-clicks & mid-viva reload",
+    "status": "PASSED",
+    "detail": ""
+  },
+  {
+    "name": "Part2.8 Viewports 375x812, 768x1024, 1280x800",
+    "status": "PASSED",
+    "detail": "No horizontal overflow or cut-off controls"
+  },
+  {
+    "name": "Part2.9 Accessibility (keyboard, focus, labels, contrast, reduced motion)",
+    "status": "FAILED",
+    "detail": "unlabeled=[], focus_ring=True, q_focused=True, reduced_motion={'matches': True, 'anim': 'none', 'scroll': 'auto'}, contrast_fails=[{'name': 'main_btn', 'ratio': 3.9, 'fontSize': 15.2, 'isLarge': False, 'minReq': 4.5, 'pass': False}]"
+  },
+  {
+    "name": "Part4 Browser XSS (notes, answers, filenames as plain text)",
+    "status": "PASSED",
+    "detail": ""
+  }
+]

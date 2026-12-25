@@ -5,18 +5,21 @@ Then open:    http://localhost:8000
 """
 import base64
 import json
+import os
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 import examiner
+import limits
 import notes_file
 import sarvam_client
 from sarvam_client import SarvamError
 
-PAGE = Path(__file__).parent / "static" / "index.html"
+STATIC = Path(__file__).parent / "static"
 SAMPLE = Path(__file__).parent / "sample" / "viva.json"  # made by make_sample.py
 QUESTIONS = 6
 PRACTICE_QUESTIONS = 2  # for each weak topic
@@ -24,16 +27,20 @@ MAX_NOTES = 60_000  # characters, about 20 full pages
 MAX_AUDIO = 5_000_000  # bytes, far more than 28 seconds needs
 MAX_TYPED = 1_000  # characters
 MAX_SESSIONS = 100
+MAX_TRIES = 6  # answers and practice attempts for one question, as each one costs money
 
 app = FastAPI()
+app.mount("/static", StaticFiles(directory=STATIC))  # the style and scripts of the page
 
 # One session is one viva (all lost when the server restarts):
 #   notes, topics
+#   language: what the student mixes with English, such as "te-IN"
 #   current: the question on screen, and its mark once it is answered
 #   history: the finished questions, with their topic, action and score
 #   total: how many questions this viva has
 #   asked_before: questions from an earlier round, so practice does not repeat them
 #   finished: every question of a completed viva, kept for the report
+#   bill: the estimated cost so far
 sessions = {}
 
 
@@ -42,12 +49,32 @@ def show_sarvam_error(request, error):
     return JSONResponse({"detail": error.message}, status_code=error.status)
 
 
+@app.exception_handler(limits.LimitReached)
+def show_limit(request, error):
+    return JSONResponse({"detail": str(error), "demo": os.getenv("DEMO_VIDEO_URL", "")}, status_code=429)
+
+
 # ---- Helpers ----
 
-def speak_or_none(text):
+def get_language(language: str = Form("te-IN")):
+    if language not in sarvam_client.LANGUAGES:
+        raise HTTPException(400, "Please choose one of the languages on the page.")
+    return language
+
+
+def get_visitor(request: Request):
+    """Tell visitors apart with a random cookie, set when the page opens.
+
+    People on the same college Wi-Fi share one internet address, so counting by
+    address would block a whole class. Without a cookie, the address is used.
+    """
+    return request.cookies.get("visitor") or request.client.host
+
+
+def speak_or_none(text, language):
     """Return speech for the page. If only the voice fails, the text still shows."""
     try:
-        return base64.b64encode(sarvam_client.speak(text)).decode()
+        return base64.b64encode(sarvam_client.speak(text, language)).decode()
     except SarvamError as error:
         print("Could not speak:", error.message)
         return None
@@ -57,7 +84,15 @@ def get_session(session_id):
     session = sessions.get(session_id)
     if session is None:
         raise HTTPException(404, "This session has ended. Please start a new viva.")
+    limits.pay_with(session["bill"])
     return session
+
+
+def count_try(session):
+    tries = session["current"].get("tries", 0)
+    if tries >= MAX_TRIES:
+        raise HTTPException(400, "You have used all your tries for this question. Please go to the next one.")
+    session["current"]["tries"] = tries + 1
 
 
 def read_answer(audio, text, session):
@@ -68,6 +103,7 @@ def read_answer(audio, text, session):
             raise HTTPException(400, "Please record or type an answer first.")
         if len(text) > MAX_TYPED:
             raise HTTPException(400, "That answer is too long. Please make it shorter.")
+        count_try(session)
         return text
 
     recording = audio.file.read(MAX_AUDIO + 1)
@@ -75,9 +111,12 @@ def read_answer(audio, text, session):
         raise HTTPException(400, "The recording was empty. Please record again.")
     if len(recording) > MAX_AUDIO:
         raise HTTPException(400, "The recording is too long. Please keep it under 28 seconds.")
+    count_try(session)
     # Browsers send "audio/webm;codecs=opus". Sarvam only needs the first part.
     content_type = (audio.content_type or "audio/webm").split(";")[0]
-    transcript = sarvam_client.transcribe(recording, content_type, session["current"]["keyterms"])
+    transcript = sarvam_client.transcribe(
+        recording, content_type, session["current"]["keyterms"], session["language"]
+    )
     if not any(character.isalnum() for character in transcript):
         raise HTTPException(400, "I could not hear an answer, so it was not marked. Please record again.")
     return transcript
@@ -105,11 +144,11 @@ def question_for_page(session):
         "action": current["action"],
         "question": current["question"],
         # The sample viva comes with its first question already spoken.
-        "audio": current.get("audio") or speak_or_none(current["question"]),
+        "audio": current.get("audio") or speak_or_none(current["question"], session["language"]),
     }
 
 
-def open_session(notes, topics, total, asked_before, first=None):
+def open_session(notes, topics, language, total, asked_before, bill, first=None):
     """Start a viva and return what the page needs to show it.
 
     first is a ready-made first question. Without it, we ask the AI for one.
@@ -117,11 +156,13 @@ def open_session(notes, topics, total, asked_before, first=None):
     session = {
         "notes": notes,
         "topics": topics,
+        "language": language,
         "current": first or ask_next(notes, topics, [], asked_before),
         "history": [],
         "total": total,
         "asked_before": asked_before,
         "finished": None,
+        "bill": bill,
     }
     if len(sessions) >= MAX_SESSIONS:
         sessions.pop(next(iter(sessions)))  # forget the oldest session
@@ -138,15 +179,30 @@ def open_session(notes, topics, total, asked_before, first=None):
 # ---- What the page can ask for ----
 
 @app.get("/")
-def home():
-    return FileResponse(PAGE)
+def home(request: Request):
+    page = FileResponse(STATIC / "index.html")
+    if "visitor" not in request.cookies:
+        page.set_cookie(
+            "visitor", uuid.uuid4().hex, max_age=30 * 24 * 3600,
+            httponly=True, samesite="lax", secure=request.url.scheme == "https",
+        )
+    return page
 
 
 @app.post("/api/start")
-def start_viva(notes: str = Form(""), file: UploadFile | None = File(None)):
+def start_viva(
+    notes: str = Form(""), file: UploadFile | None = File(None),
+    language: str = Depends(get_language), visitor: str = Depends(get_visitor),
+):
+    with limits.use("vivas", visitor):
+        return open_viva(notes, file, language, visitor)
+
+
+def open_viva(notes, file, language, visitor):
+    bill = limits.new_bill()
     is_file = file is not None and bool(file.filename)
     if is_file:
-        notes = notes_file.read_notes(file.filename, file.file.read(notes_file.MAX_FILE + 1))
+        notes = notes_file.read_notes(file.filename, file.file.read(notes_file.MAX_FILE + 1), visitor)
     # Windows uses different line endings. Use plain ones everywhere.
     notes = notes.replace("\r\n", "\n").strip()
     if len(notes) < 40:
@@ -159,18 +215,22 @@ def start_viva(notes: str = Form(""), file: UploadFile | None = File(None)):
     if len(notes) > MAX_NOTES:
         raise HTTPException(400, "These notes are too long. Please paste a shorter part.")
 
-    return {**open_session(notes, examiner.find_topics(notes), QUESTIONS, []), "was_cut": was_cut}
+    viva = open_session(notes, examiner.find_topics(notes), language, QUESTIONS, [], bill)
+    return {**viva, "was_cut": was_cut}
 
 
 @app.post("/api/sample")
-def start_sample():
+def start_sample(language: str = Depends(get_language), visitor: str = Depends(get_visitor)):
     """Start a viva on the sample notes. This is all saved, so it costs nothing."""
     sample = json.loads(SAMPLE.read_text(encoding="utf-8"))
-    return open_session(sample["notes"], sample["topics"], QUESTIONS, [], sample["first"])
+    with limits.use("vivas", visitor):  # later questions and marks do cost money
+        return open_session(
+            sample["notes"], sample["topics"], language, QUESTIONS, [], limits.new_bill(), sample["first"]
+        )
 
 
 @app.post("/api/practise-weak")
-def practise_weak_topics(session_id: str = Form(...)):
+def practise_weak_topics(session_id: str = Form(...), visitor: str = Depends(get_visitor)):
     """Start a short new viva on only the weakest topics of a finished one."""
     old = get_session(session_id)
     if old["finished"] is None:
@@ -180,7 +240,10 @@ def practise_weak_topics(session_id: str = Form(...)):
         raise HTTPException(400, "You have no weak topics to practise.")
     topics = [old["topics"][number] for number in weakest]
     asked = old["asked_before"] + [turn["question"] for turn in old["finished"]]
-    return open_session(old["notes"], topics, PRACTICE_QUESTIONS * len(topics), asked)
+    with limits.use("vivas", visitor):
+        return open_session(
+            old["notes"], topics, old["language"], PRACTICE_QUESTIONS * len(topics), asked, limits.new_bill()
+        )
 
 
 @app.post("/api/answer")
@@ -192,13 +255,13 @@ def answer_question(
     current = session["current"]
     transcript = read_answer(audio, text, session)
     mark = examiner.mark_answer(
-        session["notes"], current["question"], current["needed_points"], transcript
+        session["notes"], current["question"], current["needed_points"], transcript, session["language"]
     )
     current["mark"] = mark
     return {
         "transcript": transcript,
         **mark,
-        "feedback_audio": speak_or_none(mark["spoken_feedback"]),
+        "feedback_audio": speak_or_none(mark["spoken_feedback"], session["language"]),
         "last_question": len(session["history"]) + 1 >= session["total"],
     }
 
@@ -217,6 +280,7 @@ def next_question(session_id: str = Form(...)):
         "missed_points": current["mark"]["missed_points"] + current["mark"]["unsure_points"],
     }
     history = session["history"] + [turn]
+    limits.print_bill(session_id[:6], session["bill"])
     if len(history) >= session["total"]:
         session["finished"] = history
         return {"done": True, "report": examiner.make_report(session["topics"], history)}
@@ -230,12 +294,13 @@ def next_question(session_id: str = Form(...)):
 @app.post("/api/say-english")
 def say_english(session_id: str = Form(...)):
     """Speak the clear English answer. Only made when the student asks for it."""
-    mark = get_session(session_id)["current"]["mark"]
+    session = get_session(session_id)
+    mark = session["current"]["mark"]
     text = " ".join(part for part in (mark["interview_answer"], mark["added_point"]) if part) if mark else ""
     if not text:
         raise HTTPException(400, "There is no English answer to say yet.")
     if "english_audio" not in mark:
-        mark["english_audio"] = base64.b64encode(sarvam_client.speak(text)).decode()
+        mark["english_audio"] = base64.b64encode(sarvam_client.speak(text, session["language"])).decode()
     return {"audio": mark["english_audio"]}
 
 

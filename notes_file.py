@@ -9,6 +9,7 @@ import zipfile
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
+import limits
 import sarvam_client
 from sarvam_client import SarvamError
 
@@ -40,21 +41,30 @@ SARVAM_TYPES = {
 }
 
 
-def read_notes(name, content):
-    """Return the text of an uploaded file, or explain why it cannot be read."""
+def read_notes(name, content, visitor):
+    """Return the text of an uploaded file, or explain why it cannot be read.
+
+    Pages that go to Sarvam cost money, so they count towards the visitor's limit.
+    """
     if len(content) > MAX_FILE:
         raise SarvamError(f"That file is too big. The limit is {MAX_FILE // 1_000_000} MB.", 400)
 
     kind = find_kind(name, content)
+    pages = 1  # for the kinds where we cannot tell yet
     if kind in ("docx", "pptx", "xlsx"):
-        check_office_file(content)
+        pages = count_slides(content) or 1
     if kind == "pdf":
-        check_page_count(count_pdf_pages(content))
+        pages = count_pdf_pages(content)
+    if pages > MAX_PAGES:
+        raise SarvamError(f"That file has {pages} pages. The limit is {MAX_PAGES}.", 400)
 
     if kind == "xlsx":
         return read_excel(content)
     if kind in SARVAM_TYPES:
-        return sarvam_client.parse_document("notes." + kind, content, SARVAM_TYPES[kind])
+        with limits.use("pages", visitor, pages):
+            text, real_pages = sarvam_client.parse_document("notes." + kind, content, SARVAM_TYPES[kind])
+        limits.count_more("pages", visitor, real_pages - pages)
+        return text
     return read_text(content)
 
 
@@ -66,11 +76,6 @@ def find_kind(name, content):
     return name.rsplit(".", 1)[-1].lower() if "." in name else ""
 
 
-def check_page_count(pages):
-    if pages > MAX_PAGES:
-        raise SarvamError(f"That file has {pages} pages. The limit is {MAX_PAGES}.", 400)
-
-
 def count_pdf_pages(content):
     try:
         return len(PdfReader(io.BytesIO(content)).pages)
@@ -78,8 +83,11 @@ def count_pdf_pages(content):
         raise SarvamError("I could not open that PDF. It may be damaged or locked.", 400)
 
 
-def check_office_file(content):
-    """Word, PowerPoint and Excel files are really ZIP files. Look inside safely."""
+def count_slides(content):
+    """Word, PowerPoint and Excel files are really ZIP files. Look inside safely.
+
+    Returns the number of slides, which is 0 for Word and Excel.
+    """
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             files = archive.infolist()
@@ -87,8 +95,7 @@ def check_office_file(content):
         raise SarvamError("I could not open that file. It may be damaged or locked.", 400)
     if sum(file.file_size for file in files) > MAX_UNZIPPED:
         raise SarvamError("That file is too big once it is opened.", 400)
-    slides = [f for f in files if f.filename.startswith("ppt/slides/slide")]
-    check_page_count(len(slides))
+    return sum(file.filename.startswith("ppt/slides/slide") for file in files)
 
 
 def read_excel(content):

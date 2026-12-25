@@ -3,404 +3,175 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcfcfb">
   <title>VivaMitra</title>
-  <style>
-    body { font-family: sans-serif; max-width: 1100px; margin: 20px auto; padding: 0 16px; line-height: 1.5; }
-    textarea { width: 100%; height: 200px; box-sizing: border-box; font: inherit; }
-    #typed { height: 70px; }
-    button { font: inherit; padding: 8px 14px; margin: 8px 8px 8px 0; }
-    audio { display: block; width: 100%; }
-    [hidden] { display: none !important; }
-    #status { min-height: 1.5em; font-weight: bold; }
-    #viva { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-    #notesText { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 75vh; overflow-y: auto; border: 1px solid #999; padding: 12px; }
-    table { border-collapse: collapse; }
-    th, td { border: 1px solid #999; padding: 6px 12px; text-align: left; }
-    .added { border-left: 4px solid #999; padding-left: 10px; }
-    @media (max-width: 700px) {
-      #viva { grid-template-columns: 1fr; }
-      #notesText { max-height: 45vh; }
-    }
-  </style>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Newsreader:opsz,wght@6..72,400&display=swap">
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <h1>VivaMitra</h1>
+  <header>
+    <h1>VivaMitra</h1>
+    <nav id="nav"><a href="#drop">Start</a><a href="#how">How it works</a></nav>
+    <button id="newButton" hidden>New viva</button>
+  </header>
 
-  <section id="startBox">
-    <label for="notes">Paste your notes:</label>
-    <textarea id="notes" maxlength="60000"></textarea>
-    <p>
-      <label for="file">Or choose a file (PDF, photo, Word, PowerPoint, Excel or text, maximum 20 pages):</label>
-      <input id="file" type="file">
-    </p>
-    <button id="startButton">Start viva</button>
-    <button id="sampleButton">Try with sample notes</button>
-  </section>
-
-  <p id="status" role="status"></p>
-
-  <section id="reportBox" hidden>
-    <h2>Your report</h2>
-    <p>Average: <b id="overall"></b> out of 5</p>
-    <table>
-      <thead><tr><th>Topic</th><th>Score out of 5</th><th>Last time</th></tr></thead>
-      <tbody id="topicScores"></tbody>
-    </table>
-    <div id="weakBox">
-      <h3>Weakest topics</h3>
-      <ul id="weakest"></ul>
-      <button id="weakButton">Practise weak topics</button>
-    </div>
-    <p id="noWeak">You got full marks on every topic you were asked about.</p>
-  </section>
-
-  <div id="viva" hidden>
-    <main>
-      <h2 id="progress"></h2>
-      <p id="question"></p>
-      <audio id="questionAudio" controls></audio>
-      <button id="recordButton">Record answer</button>
-      <button id="stopButton">Stop</button>
-      <button id="nextButton">Next question</button>
-      <span id="countdown"></span>
-      <p>
-        <label for="typed">No microphone? Type your answer:</label>
-        <textarea id="typed" maxlength="1000"></textarea>
-        <button id="typedButton">Submit typed answer</button>
-      </p>
-
-      <section id="resultBox" hidden>
-        <h3>Your answer</h3>
-        <p id="transcript"></p>
-        <h3>Score</h3>
-        <p id="feedback"></p>
-        <audio id="feedbackAudio" controls></audio>
-        <h3>What was right</h3>
-        <ul id="correct"></ul>
-        <h3>What you missed</h3>
-        <ul id="missed"></ul>
-        <div id="unsureBox">
-          <h3>I was not sure about</h3>
-          <ul id="unsure"></ul>
-          <p>This did not count. If you did say it, record again and explain it more clearly.</p>
+  <!-- 1. Choose the notes -->
+  <section id="startBox" class="screen">
+    <div class="hero">
+      <p class="pill"><b>2027</b> New Year resolution: learn a new skill</p>
+      <h2><span class="word" style="--i:0">You</span> <span class="word" style="--i:1">know</span> <span class="word" style="--i:2">the</span> <span class="word" style="--i:3">answer.</span><br><span class="second"><span class="word" style="--i:4">Now</span> <span class="word" style="--i:5">say</span> <span class="word" style="--i:6">it</span> <span class="word" style="--i:7">in</span> <span class="word blue" style="--i:8">English.</span></span></h2>
+      <p class="lead">Answer 6 spoken questions in your own language mixed with English. VivaMitra marks you against your own notes, then shows you how to say it in English.</p>
+      <fieldset id="languages">
+        <legend>I speak</legend>
+        <div>
+          <label><input type="radio" name="language" value="te-IN" data-name="Telugu" checked><span lang="te">తెలుగు</span> <small>Telugu</small></label>
+          <label><input type="radio" name="language" value="hi-IN" data-name="Hindi"><span lang="hi">हिन्दी</span> <small>Hindi</small></label>
+          <label><input type="radio" name="language" value="ta-IN" data-name="Tamil"><span lang="ta">தமிழ்</span> <small>Tamil</small></label>
+          <label><input type="radio" name="language" value="kn-IN" data-name="Kannada"><span lang="kn">ಕನ್ನಡ</span> <small>Kannada</small></label>
+          <label><input type="radio" name="language" value="ml-IN" data-name="Malayalam"><span lang="ml">മലയാളം</span> <small>Malayalam</small></label>
+          <label><input type="radio" name="language" value="mr-IN" data-name="Marathi"><span lang="mr">मराठी</span> <small>Marathi</small></label>
+          <label><input type="radio" name="language" value="bn-IN" data-name="Bengali"><span lang="bn">বাংলা</span> <small>Bengali</small></label>
         </div>
-        <h3>Supporting line from your notes</h3>
-        <blockquote id="evidence"></blockquote>
+      </fieldset>
+      <div class="buttons">
+        <a class="button main" href="#drop">Add your notes</a>
+        <button id="sampleButton">Try with sample notes</button>
+      </div>
+      <ul class="ticks"><li>Marked against your own notes</li><li>No sign-up</li></ul>
+      <div class="messageSlot">
+        <div id="messages">
+          <p id="status" role="status"></p>
+          <p id="demoBox" hidden><a id="demoLink" target="_blank" rel="noopener">Watch the demo video instead</a></p>
+        </div>
+      </div>
+    </div>
 
-        <section id="englishBox">
-          <h3>Say it in English</h3>
-          <p id="english"></p>
-          <p id="added" class="added"><b>Added from your notes:</b> <span id="addedText"></span></p>
-          <button id="hearButton">Hear it</button>
-          <button id="practiseButton">Practise saying it</button>
-          <audio id="englishAudio" controls hidden></audio>
-          <div id="practiceBox" hidden>
-            <p>You said: <span id="practiceTranscript"></span></p>
-            <ul id="practicePoints"></ul>
+    <div id="drop" class="window">
+      <div class="pane stack">
+        <h3 class="title">Your notes</h3>
+        <div id="pasteBox">
+          <textarea id="notes" maxlength="60000" aria-label="Your notes" placeholder="Paste your notes here, or drop a file"></textarea>
+        </div>
+        <p id="fileName" hidden></p>
+        <div class="buttons">
+          <label id="fileLabel" class="button"><input id="file" type="file">Add a file</label>
+          <button id="removeButton" hidden>Remove file</button>
+          <button id="startButton" class="main">Start viva</button>
+        </div>
+        <p class="soft">PDF, photo, Word, PowerPoint, Excel or text. Up to 20 pages.</p>
+      </div>
+      <div class="pane side stack">
+        <p><span class="badge">Example</span></p>
+        <div><h3 class="soft">You say</h3><p id="example"></p></div>
+        <div><h3 class="soft">You learn to say</h3><p class="title">Setup time is the minimum time data must be stable before the clock edge.</p></div>
+      </div>
+    </div>
+
+    <div id="how" class="dark">
+      <h2>From your notes<br>to a clear answer.</h2>
+      <ol>
+        <li><b>Add your notes</b>Every question comes from them.</li>
+        <li><b>Answer out loud</b>Mix your language and English the way you normally speak.</li>
+        <li><b>Say it in English</b>See what you missed, then practise the full answer.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 2. The viva -->
+  <main id="viva" class="screen" hidden>
+    <div class="window three">
+      <ol id="marks" aria-label="Your marks so far"></ol>
+      <div class="pane">
+        <div class="ask">
+          <p id="progress" class="soft"></p>
+          <p id="question" class="title" tabindex="-1"></p>
+          <button id="replayQuestion">Hear the question</button>
+          <audio id="questionAudio"></audio>
+          <div class="recorder">
+            <button id="recordButton" class="round" aria-label="Record answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1a7 7 0 0 0 6-6.9h-2Z"/></svg></button>
+            <button id="stopButton" class="round" aria-label="Stop recording" hidden><span id="countdown"></span></button>
+            <div>
+              <h3 id="recorderTitle"></h3>
+              <div id="wave" aria-hidden="true" hidden></div>
+              <p id="recorderHint" class="soft"></p>
+            </div>
           </div>
-        </section>
-      </section>
-    </main>
+          <div class="messageSlot"></div>
+          <details id="typeBox">
+            <summary>Type your answer instead</summary>
+            <textarea id="typed" maxlength="1000" aria-label="Type your answer"></textarea>
+            <button id="typedButton">Submit typed answer</button>
+          </details>
+        </div>
 
-    <aside>
-      <h2>Your notes</h2>
-      <p>Topics: <span id="topics"></span></p>
-      <div id="notesText" tabindex="0"></div>
-    </aside>
-  </div>
+        <div id="resultBox" hidden>
+          <div class="part stack">
+            <div class="scoreRow"><p id="score" class="ring"></p><p id="feedback" class="title"></p></div>
+            <button id="replayFeedback">Hear the remark</button>
+            <audio id="feedbackAudio"></audio>
+            <div><h3 class="soft">Your answer</h3><p id="transcript"></p></div>
+            <div id="correctBox"><h3 class="soft">What was right</h3><ul id="correct" class="points"></ul></div>
+            <div id="missedBox"><h3 class="soft">What you missed</h3><ul id="missed" class="points"></ul></div>
+            <div id="unsureBox">
+              <h3 class="soft">I was not sure about</h3>
+              <ul id="unsure" class="points"></ul>
+              <p class="soft">This did not count. If you did say it, answer again and explain it more clearly.</p>
+            </div>
+            <div><h3 class="soft">Proof from your notes</h3><p><mark id="evidence"></mark></p></div>
+          </div>
 
-  <script>
-    const MAX_SECONDS = 28;
-    const el = (id) => document.getElementById(id);
-    let sessionId = null;
-    let notes = "";
-    let recorder = null;
+          <div id="englishBox" class="part stack">
+            <h3 class="soft">Say it in English</h3>
+            <p id="english" class="title"></p>
+            <p id="added"><span class="soft">Added from your notes:</span> <span id="addedText"></span></p>
+            <div class="buttons">
+              <button id="hearButton">Hear it</button>
+              <button id="practiseButton">Practise saying it</button>
+            </div>
+            <audio id="englishAudio"></audio>
+            <div id="practiceBox" hidden>
+              <p>You said: <span id="practiceTranscript"></span></p>
+              <ul id="practicePoints"></ul>
+            </div>
+          </div>
+        </div>
+        <div id="nextBar" hidden><button id="nextButton" class="main">Next question</button></div>
+      </div>
 
-    // ---- Talking to our own server ----
+      <aside class="pane side">
+        <details id="notesBox">
+          <summary>Your notes</summary>
+          <p class="soft">Topics: <span id="topics"></span></p>
+          <div id="notesText" tabindex="0"></div>
+        </details>
+      </aside>
+    </div>
+  </main>
 
-    async function send(url, fields) {
-      const form = new FormData();
-      for (const [name, value] of Object.entries(fields)) form.append(name, value);
-      let response;
-      try {
-        response = await fetch(url, { method: "POST", body: form });
-      } catch {
-        throw new Error("Could not reach the app. Is the server running?");
-      }
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
-      }
-      return data;
-    }
+  <!-- 3. The report -->
+  <section id="reportBox" class="screen" hidden>
+    <div class="window">
+      <div class="pane">
+        <h2 class="title">Your report</h2>
+        <div id="topicScores"></div>
+      </div>
+      <div class="pane side stack">
+        <p id="overall" class="ring"></p>
+        <p class="soft">out of 5 on average</p>
+        <div id="weakBox" class="stack">
+          <div><h3>Work on these next</h3><ul id="weakest"></ul></div>
+          <button id="weakButton" class="main">Practise weak topics</button>
+        </div>
+        <p id="noWeak">You got full marks on every topic you were asked about.</p>
+        <div class="messageSlot"></div>
+      </div>
+    </div>
+  </section>
 
-    // ---- Small helpers for the page ----
+  <footer class="soft">Marks are given by AI and can be wrong, so check them against your notes. Built with Sarvam AI.</footer>
 
-    // Only these buttons can be clicked. All the others are locked.
-    function allow(...names) {
-      for (const button of document.querySelectorAll("button")) {
-        button.disabled = !names.includes(button.id);
-      }
-    }
-    const allowStart = () => allow("startButton", "sampleButton", "weakButton");
-    const allowAnswer = () => allow("startButton", "sampleButton", "recordButton", "typedButton");
-    function allowAfterMark() {
-      allow("startButton", "sampleButton", "recordButton", "typedButton", "nextButton", "hearButton", "practiseButton");
-    }
-
-    function showList(list, items, emptyText) {
-      list.replaceChildren(...(items.length ? items : [emptyText]).map((text) => {
-        const item = document.createElement("li");
-        item.textContent = text; // plain text, so nothing can run as code
-        return item;
-      }));
-    }
-
-    function silence() {
-      for (const audio of document.querySelectorAll("audio")) audio.pause();
-    }
-    function play(audio, sound) {
-      silence();
-      audio.hidden = !sound;
-      if (!sound) return;
-      audio.src = "data:audio/wav;base64," + sound;
-      audio.play().catch(() => {}); // if the browser blocks it, the play button works
-    }
-
-    // Show the notes, with the supporting line highlighted and scrolled into view.
-    function showNotes(quote) {
-      const start = quote ? notes.indexOf(quote) : -1;
-      if (start < 0) {
-        el("notesText").textContent = notes;
-        return;
-      }
-      const mark = document.createElement("mark");
-      mark.textContent = quote;
-      el("notesText").replaceChildren(notes.slice(0, start), mark, notes.slice(start + quote.length));
-      const box = el("notesText"); // scroll only the notes, not the whole page
-      box.scrollTo({ top: mark.offsetTop - box.offsetTop - box.clientHeight / 3, behavior: "smooth" });
-    }
-
-    function showQuestion(data) {
-      const kind = { followup: " (follow-up)", harder: " (harder)" }[data.action] || "";
-      el("progress").textContent = `Question ${data.number} of ${data.total}: ${data.topic}${kind}`;
-      el("question").textContent = data.question;
-      el("resultBox").hidden = true;
-      showNotes(null);
-      play(el("questionAudio"), data.audio);
-      el("status").textContent = data.audio ? "" : "The voice is not available, so please read the question.";
-      el("typed").value = "";
-      allowAnswer();
-    }
-
-    // ---- Start and next question ----
-
-    async function start(url, fields, message) {
-      allow();
-      silence();
-      el("status").textContent = message;
-      try {
-        openViva(await send(url, fields));
-      } catch (error) {
-        el("status").textContent = error.message;
-        allowStart();
-      }
-    }
-    el("startButton").onclick = () => {
-      const file = el("file").files[0];
-      if (file) start("/api/start", { file }, "Reading your file. A long one can take a few minutes...");
-      else start("/api/start", { notes: el("notes").value }, "Preparing your viva...");
-    };
-    el("sampleButton").onclick = () => start("/api/sample", {}, "Opening the sample notes...");
-    el("weakButton").onclick = () =>
-      start("/api/practise-weak", { session_id: sessionId }, "Preparing your practice...");
-
-    function openViva(data) {
-      sessionId = data.session_id;
-      notes = data.notes;
-      el("topics").textContent = data.topics.join(", ");
-      el("reportBox").hidden = true;
-      el("viva").hidden = false;
-      showQuestion(data);
-      if (data.was_cut) el("status").textContent += " Your file was very long, so I used only the first part.";
-    }
-
-    el("nextButton").onclick = async () => {
-      allow();
-      silence();
-      el("status").textContent = "Preparing the next question...";
-      try {
-        const data = await send("/api/next", { session_id: sessionId });
-        if (!data.done) return showQuestion(data);
-        showReport(data.report);
-        allowStart();
-      } catch (error) {
-        el("status").textContent = error.message;
-        allowAfterMark();
-      }
-    };
-
-    // ---- Report ----
-
-    // Each topic's last score stays in this browser only.
-    const SCORES = "vivamitra-topic-scores";
-    function loadScores() {
-      try {
-        return new Map(JSON.parse(localStorage.getItem(SCORES)) || []);
-      } catch {
-        return new Map(); // storage is blocked or damaged, so go on without it
-      }
-    }
-    function saveScores(scores) {
-      try {
-        localStorage.setItem(SCORES, JSON.stringify([...scores]));
-      } catch {} // the report still works without saving
-    }
-
-    function showReport(report) {
-      const saved = loadScores();
-      el("overall").textContent = report.overall;
-      el("topicScores").replaceChildren(...report.topics.map(({ name, score }) => {
-        const row = document.createElement("tr");
-        for (const text of [name, score ?? "Not asked", saved.get(name) ?? "-"]) {
-          row.insertCell().textContent = text;
-        }
-        return row;
-      }));
-      for (const { name, score } of report.topics) if (score !== null) saved.set(name, score);
-      saveScores(saved);
-
-      showList(el("weakest"), report.weakest.map((number) => report.topics[number].name), "");
-      el("weakBox").hidden = !report.weakest.length;
-      el("noWeak").hidden = report.weakest.length > 0;
-      el("viva").hidden = true;
-      el("reportBox").hidden = false;
-      el("status").textContent = "Viva finished.";
-      el("reportBox").scrollIntoView();
-    }
-
-    // ---- Recording ----
-
-    // Record up to 28 seconds, then give the recording to `whenDone`.
-    async function record(whenDone, whenBlocked) {
-      allow();
-      silence();
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch {
-        el("status").textContent = "I cannot use the microphone. Allow it in the browser's address bar, then try again.";
-        return whenBlocked();
-      }
-
-      const pieces = [];
-      let secondsLeft = MAX_SECONDS;
-      const showTime = () => { el("countdown").textContent = secondsLeft + " seconds left"; };
-      const timer = setInterval(() => {
-        secondsLeft -= 1;
-        showTime();
-        if (secondsLeft <= 0) stopRecording();
-      }, 1000);
-
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (event) => pieces.push(event.data);
-      recorder.onstop = () => {
-        clearInterval(timer);
-        el("countdown").textContent = "";
-        stream.getTracks().forEach((track) => track.stop()); // switch the microphone off
-        allow();
-        whenDone(new Blob(pieces, { type: recorder.mimeType }));
-      };
-      recorder.start();
-      showTime();
-      el("status").textContent = "Recording...";
-      allow("stopButton");
-    }
-
-    function stopRecording() {
-      if (recorder && recorder.state === "recording") recorder.stop();
-    }
-    el("stopButton").onclick = stopRecording;
-
-    // ---- Answering ----
-
-    // If something fails, an answer that was already marked stays on the page.
-    const goBack = () => (el("resultBox").hidden ? allowAnswer() : allowAfterMark());
-
-    // `answer` is { audio } or { text }.
-    async function submit(answer) {
-      allow();
-      silence();
-      el("status").textContent = "Marking your answer...";
-      try {
-        showMark(await send("/api/answer", { session_id: sessionId, ...answer }));
-        allowAfterMark();
-      } catch (error) {
-        el("status").textContent = error.message;
-        goBack();
-      }
-    }
-    el("typedButton").onclick = () => submit({ text: el("typed").value });
-    el("recordButton").onclick = () => record((audio) => submit({ audio }), () => {
-      el("status").textContent += " You can also type your answer.";
-      goBack();
-      el("typed").focus();
-    });
-
-    function showMark(data) {
-      el("transcript").textContent = data.transcript;
-      el("feedback").textContent = data.spoken_feedback;
-      showList(el("correct"), data.correct_points, "Nothing yet.");
-      showList(el("missed"), data.missed_points, "Nothing.");
-      showList(el("unsure"), data.unsure_points, "");
-      el("unsureBox").hidden = !data.unsure_points.length;
-      el("evidence").textContent = data.evidence_quote || "No supporting line found";
-
-      el("english").textContent = data.interview_answer;
-      el("addedText").textContent = data.added_point;
-      el("added").hidden = !data.added_point;
-      el("englishBox").hidden = !data.interview_answer && !data.added_point;
-      el("englishAudio").hidden = true;
-      el("practiceBox").hidden = true;
-
-      el("nextButton").textContent = data.last_question ? "Finish viva" : "Next question";
-      el("status").textContent = "If your answer looks wrong, answer again. Otherwise go on.";
-      el("resultBox").hidden = false;
-      showNotes(data.evidence_quote);
-      play(el("feedbackAudio"), data.feedback_audio);
-    }
-
-    // ---- Say it in English ----
-
-    el("hearButton").onclick = async () => {
-      allow();
-      try {
-        play(el("englishAudio"), (await send("/api/say-english", { session_id: sessionId })).audio);
-      } catch (error) {
-        el("status").textContent = error.message;
-      }
-      allowAfterMark();
-    };
-
-    el("practiseButton").onclick = () => {
-      record(async (audio) => {
-        el("status").textContent = "Checking your practice...";
-        try {
-          const data = await send("/api/practice", { session_id: sessionId, audio });
-          const word = (covered) => (covered ? "covered" : "missed");
-          el("practiceTranscript").textContent = data.transcript;
-          showList(el("practicePoints"), data.points.map((point) =>
-            `${point.text}: ${word(point.before)} before, ${word(point.after)} now`), "");
-          el("practiceBox").hidden = false;
-          el("status").textContent = "Practice checked. Your score has not changed.";
-        } catch (error) {
-          el("status").textContent = error.message;
-        }
-        allowAfterMark();
-      }, allowAfterMark);
-    };
-
-    allowStart();
-  </script>
+  <script src="/static/motion.js"></script>
+  <script src="/static/app.js"></script>
 </body>
 </html>

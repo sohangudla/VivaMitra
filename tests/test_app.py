@@ -17,6 +17,7 @@ from pypdf import PdfWriter
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import examiner
+import limits
 import main
 import notes_file
 import sarvam_client
@@ -94,13 +95,13 @@ class FakeSarvam:
         # These are asked for at the same time, so they are not kept in order.
         self.line = line_reply("2")
         self.disagree = []  # how sure Prism is that an expected answer is wrong, in order
-        self.remark = chat_reply(text="You missed one point.")
         self.english = chat_reply(text="Data must be stable.")
         self.speech = {"audios": [base64.b64encode(small_wav()).decode()]}
         self.transcript = sample("transcript.json")
         self.errors = {}  # part of an address -> error codes to give first
         self.job_statuses = ["running", "completed"]
         self.document = NOTES
+        self.pages = 1
         self.calls = []
 
     def request(self, method, url, **kwargs):
@@ -110,8 +111,6 @@ class FakeSarvam:
                 return FakeResponse(codes.pop(0), {"error": "test"})
         if url.endswith("/chat/completions"):
             prompt = kwargs["json"]["messages"][0]["content"]
-            if prompt == examiner.REMARK_PROMPT:
-                return FakeResponse(200, self.remark)
             if prompt == examiner.ENGLISH_PROMPT:
                 return FakeResponse(200, self.english)
             return FakeResponse(200, self.chat.pop(0))
@@ -132,7 +131,9 @@ class FakeSarvam:
         if url.endswith("/job/parse"):
             return FakeResponse(201, {"job_id": "job1", "status": "pending"})
         if url.endswith("/job1/status"):
-            return FakeResponse(200, {"status": self.job_statuses.pop(0)})
+            return FakeResponse(200, {
+                "status": self.job_statuses.pop(0), "usage": {"pages_processed": self.pages},
+            })
         if url.endswith("/job1/download-url"):
             return FakeResponse(200, {"url": "https://files.example/output.zip"})
         raise AssertionError("Unexpected address: " + url)
@@ -165,6 +166,9 @@ def fake(monkeypatch):
     monkeypatch.setattr(sarvam_client.requests, "get", fake.get)
     monkeypatch.setattr(sarvam_client.time, "sleep", lambda seconds: None)
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    for name in [*limits.DEFAULTS, "DEMO_VIDEO_URL"]:
+        monkeypatch.delenv(name, raising=False)
+    limits._used.clear()
     main.sessions.clear()
     return fake
 
@@ -198,7 +202,7 @@ def test_start_and_mark_with_real_replies(client, fake):
 
     fake.prism.append(sample("prism_points.json"))
     fake.line = sample("prism_line.json")
-    fake.remark, fake.english = sample("remark.json"), sample("english.json")
+    fake.english = sample("english.json")
     reply = answer(client, started["session_id"])
     assert reply.status_code == 200
     result = reply.json()
@@ -297,7 +301,7 @@ def small_excel():
     ("notes.xlsx", small_excel(), "Hold time | " + HOLD_LINE),
 ])
 def test_text_and_excel_are_read_for_free(client, fake, name, content, text):
-    assert notes_file.read_notes(name, content) == text
+    assert notes_file.read_notes(name, content, "me") == text
     assert fake.calls == []
 
 
@@ -506,7 +510,7 @@ def test_wrong_answer_gets_no_interview_answer(fake):
 
 def test_english_writer_never_sees_the_missed_points(fake):
     fake.will_mark(0.9, 0.1)
-    examiner.mark_answer(NOTES, "Q?", ["the right one", "the missed one"], "answer")
+    examiner.mark_answer(NOTES, "Q?", ["the right one", "the missed one"], "answer", "te-IN")
     sent = fake.chats(examiner.ENGLISH_PROMPT)[0]
     assert "the right one" in sent and "the missed one" not in sent
 
@@ -526,16 +530,16 @@ def test_made_up_number_is_not_taught(fake):
 # ---- Marking checks ----
 
 def mark(answer="answer"):
-    return examiner.mark_answer(NOTES, "Q?", ["a", "b"], answer)
+    return examiner.mark_answer(NOTES, "Q?", ["a", "b"], answer, "te-IN")
 
 
 def test_feedback_follows_the_students_language(fake):
     fake.will_mark(0.9, 0.1)
-    mark("Data stable గా ఉండాలి")
-    assert "simple Telugu" in fake.chats(examiner.REMARK_PROMPT)[-1]
+    assert mark("Data stable గా ఉండాలి")["spoken_feedback"] == "3 out of 5. మీరు ఇది సరిగ్గా చెప్పలేదు: b."
     fake.will_mark(0.9, 0.1)
-    mark("Data must be stable")
-    assert "English only" in fake.chats(examiner.REMARK_PROMPT)[-1]
+    assert mark("Data must be stable")["spoken_feedback"] == "3 out of 5. You did not explain this correctly: b."
+    fake.will_mark(0.9, 0.9)
+    assert "You covered every point." in mark("Data must be stable")["spoken_feedback"]
 
 
 @pytest.mark.parametrize("results, score", [
@@ -568,12 +572,6 @@ def test_supporting_line_is_taken_from_the_notes(fake):
     fake.line = line_reply("none")
     result = mark()
     assert result["evidence_quote"] is None and result["added_point"] == "b"
-
-
-def test_mark_survives_if_the_words_fail(fake):
-    fake.will_mark(0.9, 0.1)
-    fake.remark = {"choices": [{"message": {"content": None}}]}
-    assert mark()["spoken_feedback"] == "3 out of 5. You missed: b"
 
 
 def test_long_spoken_text_is_cut():
@@ -618,6 +616,90 @@ def test_viva_goes_on_if_topics_fail(fake):
     assert topics == [{"name": "Your notes", "lines": [HOLD_LINE]}]
 
 
+# ---- Daily limits ----
+
+def sample_viva(client):
+    return client.post("/api/sample")
+
+
+def test_each_visitor_has_a_limit(client, monkeypatch):
+    monkeypatch.setenv("DEMO_VIDEO_URL", "https://example.com/demo")
+    client.get("/")  # gives this browser its cookie
+    assert [sample_viva(client).status_code for _ in range(4)] == [200, 200, 200, 429]
+    assert sample_viva(client).json()["demo"] == "https://example.com/demo"
+    friend = TestClient(main.app)  # same address, but another browser
+    friend.get("/")
+    assert sample_viva(friend).status_code == 200
+
+
+def test_everyone_shares_a_daily_limit(client, monkeypatch):
+    monkeypatch.setenv("VIVAS_PER_DAY", "2")
+    codes = []
+    for _ in range(3):
+        browser = TestClient(main.app)
+        browser.get("/")
+        codes.append(sample_viva(browser).status_code)
+    assert codes == [200, 200, 429]
+
+
+def test_limits_start_again_the_next_day(client, monkeypatch):
+    monkeypatch.setenv("VIVAS_PER_VISITOR", "1")
+    assert [sample_viva(client).status_code for _ in range(2)] == [200, 429]
+    monkeypatch.setattr(limits, "_day", None)
+    assert sample_viva(client).status_code == 200
+
+
+def test_failed_start_is_not_counted(client, fake, monkeypatch):
+    monkeypatch.setenv("VIVAS_PER_VISITOR", "1")
+    assert client.post("/api/start", data={"notes": "hi"}).status_code == 400
+    assert start(client, fake).status_code == 200
+
+
+def test_page_limit_counts_the_real_pages(client, fake):
+    fake.pages = 15  # a Word file does not tell us its pages until it is read
+    word = small_office("word/document.xml")
+    assert upload(client, fake, word, "notes.docx").status_code == 200
+    calls = len(fake.calls)
+    reply = upload(client, fake, small_pdf(6))
+    assert reply.status_code == 429 and "pages is 20" in reply.json()["detail"]
+    assert len(fake.calls) == calls  # refused before spending
+
+
+def test_unreadable_file_gives_the_pages_back(client, fake):
+    fake.job_statuses = ["failed", "completed"]
+    assert upload(client, fake, small_pdf(20)).status_code == 422
+    assert upload(client, fake, small_pdf(20)).status_code == 200
+
+
+def test_tries_for_one_question_are_limited(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    for _ in range(main.MAX_TRIES):
+        fake.will_mark(0.9, 0.1)
+        assert answer(client, session_id).status_code == 200
+    calls = len(fake.calls)
+    assert answer(client, session_id).status_code == 400
+    assert answer(client, session_id, url="/api/practice").status_code == 400
+    assert len(fake.calls) == calls
+    fake.chat.append(question_reply("What is setup time?"))
+    assert client.post("/api/next", data={"session_id": session_id}).status_code == 200
+
+
+def test_costs_are_added_up_and_stop_at_the_budget(client, fake, monkeypatch):
+    session_id = start(client, fake).json()["session_id"]
+    before = main.sessions[session_id]["bill"]["rupees"]
+    fake.english = {**chat_reply(text="Data is stable."), "usage": {"prompt_tokens": 100_000}}
+    fake.will_mark(0.9, 0.1)
+    remark = answer(client, session_id).json()["spoken_feedback"]
+    spent = main.sessions[session_id]["bill"]["rupees"] - before
+    voice = len(remark) * 0.002
+    assert spent == pytest.approx(1 + voice + 0.49 * 28 / 60)  # English answer, voice and listening
+
+    monkeypatch.setenv("RUPEES_PER_DAY", "1")
+    calls = len(fake.calls)
+    assert answer(client, session_id).status_code == 429 and len(fake.calls) == calls
+    assert sample_viva(client).status_code == 429  # do not start what cannot be marked
+
+
 # ---- Things that go wrong ----
 
 def test_silent_recording_is_not_marked(client, fake):
@@ -626,6 +708,12 @@ def test_silent_recording_is_not_marked(client, fake):
     calls_before = len(fake.calls)
     assert answer(client, session_id).status_code == 400
     assert len(fake.calls) == calls_before + 1  # transcribed, but never marked
+
+
+def test_recording_that_sarvam_refuses_is_explained(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    fake.errors = {"/speech-to-text": [400]}
+    assert "record again" in answer(client, session_id).json()["detail"]
 
 
 def test_empty_recording_and_old_session(client, fake):
@@ -658,13 +746,30 @@ def test_question_still_shows_if_voice_fails(client, fake):
 
 
 def test_telugu_feedback_uses_the_telugu_setting(fake):
-    sarvam_client.speak("మీరు hold time చెప్పలేదు.")
-    sarvam_client.speak("You missed hold time.")
+    sarvam_client.speak("మీరు hold time చెప్పలేదు.", "te-IN")
+    sarvam_client.speak("You missed hold time.", "te-IN")
     assert [kwargs["json"]["language_code"] for _, kwargs in fake.calls] == ["te-IN", "en-IN"]
+
+
+@pytest.mark.parametrize("language", sarvam_client.LANGUAGES)
+def test_every_language_is_used_from_start_to_remark(client, fake, language):
+    all_right, something_missed = examiner.REMARKS[language]
+    session_id = client.post("/api/sample", data={"language": language}).json()["session_id"]
+    fake.transcript = {"transcript": all_right}
+    fake.will_mark(*[0.0] * len(main.sessions[session_id]["current"]["needed_points"]))
+    assert something_missed in answer(client, session_id).json()["spoken_feedback"]
+    heard = [kwargs["data"] for url, kwargs in fake.calls if url.endswith("/speech-to-text")]
+    assert heard[0]["language_code"] == language
+    assert fake.sent_to("/text-to-speech")[-1]["language_code"] == language
+
+
+def test_unknown_language_is_refused(client, fake):
+    assert client.post("/api/sample", data={"language": "fr-FR"}).status_code == 400
+    assert fake.calls == []
 
 
 def test_speech_in_two_pieces_is_joined(fake):
     piece = base64.b64encode(small_wav(100)).decode()
     fake.speech = {"audios": [piece, piece]}
-    with wave.open(io.BytesIO(sarvam_client.speak("Hello"))) as wav:
+    with wave.open(io.BytesIO(sarvam_client.speak("Hello", "te-IN"))) as wav:
         assert wav.getnframes() == 200
