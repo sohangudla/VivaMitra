@@ -12,15 +12,17 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
 from pypdf import PdfWriter
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import examiner
 import main
+import notes_file
 import sarvam_client
 
 SAMPLES = Path(__file__).parent / "samples"
-NOTES = (SAMPLES / "notes.md").read_text(encoding="utf-8").strip()
+NOTES = (main.SAMPLE.parent / "notes.md").read_text(encoding="utf-8").strip()
 HOLD_LINE = "Hold time is the minimum time data must stay stable after the active clock edge."
 
 
@@ -215,6 +217,33 @@ def test_key_never_reaches_the_browser(client, fake):
     assert "test-key" not in start(client, fake).text
 
 
+# ---- Sample notes and typed answers ----
+
+def test_sample_notes_start_without_spending(client, fake):
+    started = client.post("/api/sample").json()
+    assert fake.calls == []
+    assert started["notes"] == NOTES  # run make_sample.py again if the notes were changed
+    assert len(started["topics"]) >= 4 and started["total"] == 6
+    assert base64.b64decode(started["audio"]).startswith(b"RIFF")
+
+    fake.prism.append(prism_reply(*[0.9] * len(main.sessions[started["session_id"]]["current"]["needed_points"])))
+    assert answer(client, started["session_id"]).json()["score"] == 5
+    again = client.post("/api/sample").json()
+    assert main.sessions[again["session_id"]]["current"]["mark"] is None  # a fresh start
+
+
+def test_typed_answer_is_marked_without_listening(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    fake.will_mark(0.9, 0.1)
+    send = lambda text: client.post("/api/answer", data={"session_id": session_id, "text": text})
+    result = send(" Data stable గా ఉండాలి ").json()
+    assert result["score"] == 3 and result["transcript"] == "Data stable గా ఉండాలి"
+    calls = len(fake.calls)
+    assert not any("/speech-to-text" in url for url, _ in fake.calls)
+    assert [send(text).status_code for text in ("", " . ", "a" * 1001)] == [400] * 3
+    assert len(fake.calls) == calls
+
+
 # ---- Uploads ----
 
 def upload(client, fake, content, name="notes.pdf"):
@@ -222,7 +251,7 @@ def upload(client, fake, content, name="notes.pdf"):
 
 
 def test_pdf_upload(client, fake):
-    reply = upload(client, fake, small_pdf(5))
+    reply = upload(client, fake, small_pdf(20))
     assert reply.status_code == 200
     assert reply.json()["notes"] == NOTES
     sent = [kwargs for url, kwargs in fake.calls if url.endswith("/job/parse")][0]
@@ -232,20 +261,87 @@ def test_pdf_upload(client, fake):
     assert "headers" not in download
 
 
-def test_photo_upload(client, fake):
-    assert upload(client, fake, b"\xff\xd8\xff fake photo", "notes.jpg").status_code == 200
+def small_office(*names, size=1):
+    file = io.BytesIO()
+    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in names:
+            archive.writestr(name, b"0" * size)
+    return file.getvalue()
 
 
-@pytest.mark.parametrize("content", [small_pdf(6), b"%PDF broken", b"just some text"])
-def test_bad_files_are_refused_before_spending(client, fake, content):
-    assert upload(client, fake, content).status_code == 400
+@pytest.mark.parametrize("name, content, sent_as", [
+    ("notes.jpg", b"\xff\xd8\xff photo", "image/jpeg"),
+    ("IMG_1.HEIC", b"iphone photo", "image/heic"),
+    ("notes.docx", small_office("word/document.xml"), notes_file.SARVAM_TYPES["docx"]),
+    ("notes.pptx", small_office("ppt/slides/slide1.xml"), notes_file.SARVAM_TYPES["pptx"]),
+    ("wrong-name.txt", small_pdf(), "application/pdf"),
+])
+def test_other_files_go_to_document_ai(client, fake, name, content, sent_as):
+    assert upload(client, fake, content, name).status_code == 200
+    sent = [kwargs for url, kwargs in fake.calls if url.endswith("/job/parse")][0]
+    assert sent["files"]["file"][2] == sent_as
+
+
+def small_excel():
+    book = Workbook()
+    book.active.append(["Hold time", None, HOLD_LINE])
+    file = io.BytesIO()
+    book.save(file)
+    return file.getvalue()
+
+
+@pytest.mark.parametrize("name, content, text", [
+    ("notes.txt", ("మీరు " + HOLD_LINE).encode("utf-8-sig"), "మీరు " + HOLD_LINE),
+    ("notes.txt", HOLD_LINE.encode("utf-16"), HOLD_LINE),
+    ("adder.v", HOLD_LINE.encode(), HOLD_LINE),
+    ("notes.xlsx", small_excel(), "Hold time | " + HOLD_LINE),
+])
+def test_text_and_excel_are_read_for_free(client, fake, name, content, text):
+    assert notes_file.read_notes(name, content) == text
     assert fake.calls == []
+
+
+@pytest.mark.parametrize("name, content", [
+    ("notes.pdf", small_pdf(21)),
+    ("notes.pdf", b"%PDF broken"),
+    ("notes.docx", b"broken"),
+    ("notes.xlsx", b"broken"),
+    ("notes.xlsx", small_office("other.xml")),
+    ("notes.pptx", small_office(*[f"ppt/slides/slide{i}.xml" for i in range(21)])),
+    ("video.mp4", b"\0\0\0 video"),
+    ("notes", b"\x81\x82\x83"),
+])
+def test_bad_files_are_refused_before_spending(client, fake, name, content):
+    assert upload(client, fake, content, name).status_code == 400
+    assert fake.calls == []
+
+
+def test_huge_files_are_refused(client, fake, monkeypatch):
+    monkeypatch.setattr(notes_file, "MAX_UNZIPPED", 5_000)
+    bomb = small_office("word/document.xml", size=10_000)
+    assert upload(client, fake, bomb, "notes.docx").status_code == 400
+    monkeypatch.setattr(notes_file, "MAX_FILE", 10)
+    assert upload(client, fake, b"a" * 11, "notes.txt").status_code == 400
+    assert fake.calls == []
+
+
+def test_long_notes_are_cut_and_only_the_useful_part_is_sent(client, fake):
+    filler = "".join(f"Line {i} talks about some other thing here.\n" for i in range(2000))
+    reply = upload(client, fake, (HOLD_LINE + "\n" + filler).encode(), "notes.txt").json()
+    assert reply["was_cut"] and len(reply["notes"]) <= main.MAX_NOTES
+    lines = examiner.related_lines(reply["notes"], "How long must data stay stable after the edge?")
+    assert HOLD_LINE in lines and len(lines) == examiner.MAX_LINES
 
 
 def test_unreadable_file_is_explained(client, fake):
     fake.job_statuses = ["failed"]
     reply = upload(client, fake, small_pdf())
     assert reply.status_code == 422 and "paste" in reply.json()["detail"]
+
+
+def test_file_that_sarvam_refuses_is_explained(client, fake):
+    fake.errors = {"/job/parse": [422]}
+    assert "20 pages" in upload(client, fake, small_pdf()).json()["detail"]
 
 
 def test_file_with_almost_no_text_is_explained(client, fake):

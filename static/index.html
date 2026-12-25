@@ -7,6 +7,7 @@
   <style>
     body { font-family: sans-serif; max-width: 1100px; margin: 20px auto; padding: 0 16px; line-height: 1.5; }
     textarea { width: 100%; height: 200px; box-sizing: border-box; font: inherit; }
+    #typed { height: 70px; }
     button { font: inherit; padding: 8px 14px; margin: 8px 8px 8px 0; }
     audio { display: block; width: 100%; }
     [hidden] { display: none !important; }
@@ -27,12 +28,13 @@
 
   <section id="startBox">
     <label for="notes">Paste your notes:</label>
-    <textarea id="notes" maxlength="20000"></textarea>
+    <textarea id="notes" maxlength="60000"></textarea>
     <p>
-      <label for="file">Or choose a PDF (maximum 5 pages) or a photo:</label>
-      <input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg">
+      <label for="file">Or choose a file (PDF, photo, Word, PowerPoint, Excel or text, maximum 20 pages):</label>
+      <input id="file" type="file">
     </p>
     <button id="startButton">Start viva</button>
+    <button id="sampleButton">Try with sample notes</button>
   </section>
 
   <p id="status" role="status"></p>
@@ -61,9 +63,14 @@
       <button id="stopButton">Stop</button>
       <button id="nextButton">Next question</button>
       <span id="countdown"></span>
+      <p>
+        <label for="typed">No microphone? Type your answer:</label>
+        <textarea id="typed" maxlength="1000"></textarea>
+        <button id="typedButton">Submit typed answer</button>
+      </p>
 
       <section id="resultBox" hidden>
-        <h3>What I heard</h3>
+        <h3>Your answer</h3>
         <p id="transcript"></p>
         <h3>Score</h3>
         <p id="feedback"></p>
@@ -135,8 +142,10 @@
         button.disabled = !names.includes(button.id);
       }
     }
+    const allowStart = () => allow("startButton", "sampleButton", "weakButton");
+    const allowAnswer = () => allow("startButton", "sampleButton", "recordButton", "typedButton");
     function allowAfterMark() {
-      allow("startButton", "recordButton", "nextButton", "hearButton", "practiseButton");
+      allow("startButton", "sampleButton", "recordButton", "typedButton", "nextButton", "hearButton", "practiseButton");
     }
 
     function showList(list, items, emptyText) {
@@ -180,23 +189,31 @@
       showNotes(null);
       play(el("questionAudio"), data.audio);
       el("status").textContent = data.audio ? "" : "The voice is not available, so please read the question.";
-      allow("startButton", "recordButton");
+      el("typed").value = "";
+      allowAnswer();
     }
 
     // ---- Start and next question ----
 
-    el("startButton").onclick = async () => {
-      const file = el("file").files[0];
+    async function start(url, fields, message) {
       allow();
       silence();
-      el("status").textContent = file ? "Reading your file. This can take a minute..." : "Preparing your viva...";
+      el("status").textContent = message;
       try {
-        openViva(await send("/api/start", file ? { file } : { notes: el("notes").value }));
+        openViva(await send(url, fields));
       } catch (error) {
         el("status").textContent = error.message;
-        allow("startButton", "weakButton");
+        allowStart();
       }
+    }
+    el("startButton").onclick = () => {
+      const file = el("file").files[0];
+      if (file) start("/api/start", { file }, "Reading your file. A long one can take a few minutes...");
+      else start("/api/start", { notes: el("notes").value }, "Preparing your viva...");
     };
+    el("sampleButton").onclick = () => start("/api/sample", {}, "Opening the sample notes...");
+    el("weakButton").onclick = () =>
+      start("/api/practise-weak", { session_id: sessionId }, "Preparing your practice...");
 
     function openViva(data) {
       sessionId = data.session_id;
@@ -205,6 +222,7 @@
       el("reportBox").hidden = true;
       el("viva").hidden = false;
       showQuestion(data);
+      if (data.was_cut) el("status").textContent += " Your file was very long, so I used only the first part.";
     }
 
     el("nextButton").onclick = async () => {
@@ -215,7 +233,7 @@
         const data = await send("/api/next", { session_id: sessionId });
         if (!data.done) return showQuestion(data);
         showReport(data.report);
-        allow("startButton", "weakButton");
+        allowStart();
       } catch (error) {
         el("status").textContent = error.message;
         allowAfterMark();
@@ -260,17 +278,6 @@
       el("status").textContent = "Viva finished.";
       el("reportBox").scrollIntoView();
     }
-
-    el("weakButton").onclick = async () => {
-      allow();
-      el("status").textContent = "Preparing your practice...";
-      try {
-        openViva(await send("/api/practise-weak", { session_id: sessionId }));
-      } catch (error) {
-        el("status").textContent = error.message;
-        allow("startButton", "weakButton");
-      }
-    };
 
     // ---- Recording ----
 
@@ -317,20 +324,28 @@
 
     // ---- Answering ----
 
-    el("recordButton").onclick = () => {
-      const alreadyMarked = !el("resultBox").hidden;
-      const goBack = () => (alreadyMarked ? allowAfterMark() : allow("startButton", "recordButton"));
-      record(async (audio) => {
-        el("status").textContent = "Marking your answer...";
-        try {
-          showMark(await send("/api/answer", { session_id: sessionId, audio }));
-          allowAfterMark();
-        } catch (error) {
-          el("status").textContent = error.message;
-          goBack();
-        }
-      }, goBack);
-    };
+    // If something fails, an answer that was already marked stays on the page.
+    const goBack = () => (el("resultBox").hidden ? allowAnswer() : allowAfterMark());
+
+    // `answer` is { audio } or { text }.
+    async function submit(answer) {
+      allow();
+      silence();
+      el("status").textContent = "Marking your answer...";
+      try {
+        showMark(await send("/api/answer", { session_id: sessionId, ...answer }));
+        allowAfterMark();
+      } catch (error) {
+        el("status").textContent = error.message;
+        goBack();
+      }
+    }
+    el("typedButton").onclick = () => submit({ text: el("typed").value });
+    el("recordButton").onclick = () => record((audio) => submit({ audio }), () => {
+      el("status").textContent += " You can also type your answer.";
+      goBack();
+      el("typed").focus();
+    });
 
     function showMark(data) {
       el("transcript").textContent = data.transcript;
@@ -349,7 +364,7 @@
       el("practiceBox").hidden = true;
 
       el("nextButton").textContent = data.last_question ? "Finish viva" : "Next question";
-      el("status").textContent = "If I heard you wrong, record again. Otherwise go on.";
+      el("status").textContent = "If your answer looks wrong, answer again. Otherwise go on.";
       el("resultBox").hidden = false;
       showNotes(data.evidence_quote);
       play(el("feedbackAudio"), data.feedback_audio);
@@ -385,7 +400,7 @@
       }, allowAfterMark);
     };
 
-    allow("startButton");
+    allowStart();
   </script>
 </body>
 </html>

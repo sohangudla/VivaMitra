@@ -4,7 +4,7 @@ chat()           -> sarvam-105b writes text (we ask for JSON)
 decide()         -> Sarvam Prism picks between fixed choices, with a probability
 speak()          -> Bulbul turns text into speech
 transcribe()     -> Saaras turns speech into text
-parse_document() -> Document AI turns a PDF or photo into text
+parse_document() -> Document AI turns a document or photo into text
 """
 import base64
 import io
@@ -24,7 +24,7 @@ load_dotenv(Path(__file__).parent / ".env")
 BASE_URL = "https://api.sarvam.ai"
 SPEAKER = "simran_en_customer"
 MAX_TRIES = 3
-PARSE_WAIT = 120  # seconds to wait for a document to be read
+PARSE_WAIT = 240  # seconds to wait for a document to be read
 
 
 class SarvamError(Exception):
@@ -36,8 +36,15 @@ class SarvamError(Exception):
         self.status = status
 
 
-def _call(method, path, **kwargs):
-    """Send one request to Sarvam. Wait and retry only if it is busy."""
+REFUSED = "Sarvam could not handle that request. Please try again."
+UNREADABLE = "I could not read that file. It may be unclear, damaged or longer than 20 pages."
+
+
+def _call(method, path, refused=REFUSED, **kwargs):
+    """Send one request to Sarvam. Wait and retry only if it is busy.
+
+    refused is what we tell the user if Sarvam does not accept the request.
+    """
     api_key = os.getenv("SARVAM_API_KEY")
     if not api_key:
         raise SarvamError("The server has no Sarvam API key. Check the .env file.", 500)
@@ -68,7 +75,7 @@ def _call(method, path, **kwargs):
 
         # Show the reason in our own terminal, but not to the user.
         print(f"Sarvam error {response.status_code} on {path}: {response.text[:300]}")
-        raise SarvamError("Sarvam could not handle that request. Please try again.")
+        raise SarvamError(refused)
 
 
 def chat(system, user, schema):
@@ -164,7 +171,7 @@ def transcribe(audio, content_type, keyterms):
 
 
 def parse_document(file_name, content, content_type):
-    """Return the text of a PDF or photo as Markdown.
+    """Return the text of a document or photo as Markdown.
 
     Reading a document is a job: send it, keep asking until it is finished,
     then download a ZIP file that has the text inside.
@@ -172,6 +179,7 @@ def parse_document(file_name, content, content_type):
     job = _call(
         "POST",
         "/doc-ai/v1/job/parse",
+        refused=UNREADABLE,
         data={"language": "en-IN", "output_format": "md", "content_type": "mixed"},
         files={"file": (file_name, content, content_type)},
     )
@@ -183,7 +191,7 @@ def parse_document(file_name, content, content_type):
         if status in ("completed", "partially_completed"):
             break
         if status in ("failed", "rejected"):
-            raise SarvamError("I could not read that file. Try a clearer copy, or paste the text.", 422)
+            raise SarvamError(UNREADABLE + " You can also paste the text.", 422)
         if time.monotonic() > give_up_at:
             raise SarvamError("Reading the file is taking too long. Please try again.", 504)
         time.sleep(2)

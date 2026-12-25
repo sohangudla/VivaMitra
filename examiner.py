@@ -6,11 +6,13 @@ make sure the replies are usable.
 """
 import random
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import sarvam_client
 from sarvam_client import SarvamError
 
+MAX_LINES = 100  # lines of notes to send with each question
 MAX_SPOKEN = 250  # characters, for anything the app says aloud
 
 # Prism says how sure it is that a point was right, from 0 to 1.
@@ -226,6 +228,24 @@ def fact_lines(notes):
     return [line for line in lines if len(line.split()) >= 5 and not line.startswith("#")]
 
 
+def related_lines(notes, text):
+    """Return the lines that share the most words with `text`, in their usual order.
+
+    Short notes come back whole. Long notes would be slow and costly to send to
+    the AI for every question, so it only gets the part it needs.
+    """
+    lines = fact_lines(notes) or [notes]
+    if len(lines) <= MAX_LINES:
+        return lines
+    line_words = [set(re.findall(r"\w+", line.lower())) for line in lines]
+    wanted = set(re.findall(r"\w+", text.lower()))
+    # A rare word such as "metastable" says more than a common one such as "the".
+    count = Counter(word for words in line_words for word in words)
+    points = [sum(1 / count[word] for word in words & wanted) for words in line_words]
+    best = sorted(range(len(lines)), key=lambda i: points[i], reverse=True)[:MAX_LINES]
+    return [lines[i] for i in sorted(best)]
+
+
 def find_topics(notes):
     """Return up to 6 topics, each with real lines from the notes."""
     lines = fact_lines(notes) or [notes]
@@ -305,8 +325,9 @@ def notes_agree(notes, question, needed_points):
     The AI sometimes expects the opposite of what the notes say, and then a
     right answer would be marked wrong.
     """
+    lines = related_lines(notes, question + " " + " ".join(needed_points))
     replies = sarvam_client.decide(
-        {"notes": notes, "question": question},
+        {"notes": "\n".join(lines), "question": question},
         [
             {"instructions": FACT_CHECK.format(point=point), "criteria": FACT_CHOICES}
             for point in needed_points
@@ -322,9 +343,11 @@ def make_question(notes, focus_lines, action="new_topic", missed=(), asked=()):
     already = "\n".join("- " + question for question in asked) or "none"
     fallback = None
     for _ in range(3):  # quick and cheap, so we can try up to three times
+        focus = random.choice(focus_lines)
+        part = "\n".join(related_lines(notes, focus + " " + missed_point))
         user = (
-            f"<notes>\n{notes}\n</notes>\n"
-            f"<focus>{random.choice(focus_lines)}</focus>\n"
+            f"<notes>\n{part}\n</notes>\n"
+            f"<focus>{focus}</focus>\n"
             f"<task>{TASKS[action]}</task>\n"
             f"<missed>{missed_point}</missed>\n"
             f"<already_asked>\n{already}\n</already_asked>"
@@ -395,7 +418,7 @@ def find_supporting_line(notes, point):
 
     It can only choose a real line, so the line can never be made up.
     """
-    lines = (fact_lines(notes) or [notes])[:250]  # Prism allows up to 255 choices
+    lines = related_lines(notes, point)
     choices = {str(i): line for i, line in enumerate(lines, 1)}
     choices[NO_LINE] = "None of these lines states the fact"
     chances = sarvam_client.decide(

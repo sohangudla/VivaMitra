@@ -4,25 +4,25 @@ Run it with:  python -m uvicorn main:app
 Then open:    http://localhost:8000
 """
 import base64
-import io
+import json
 import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from pypdf import PdfReader
 
 import examiner
+import notes_file
 import sarvam_client
 from sarvam_client import SarvamError
 
 PAGE = Path(__file__).parent / "static" / "index.html"
+SAMPLE = Path(__file__).parent / "sample" / "viva.json"  # made by make_sample.py
 QUESTIONS = 6
 PRACTICE_QUESTIONS = 2  # for each weak topic
-MAX_NOTES = 20_000  # characters
-MAX_PAGES = 5
-MAX_FILE = 10_000_000  # bytes
+MAX_NOTES = 60_000  # characters, about 20 full pages
 MAX_AUDIO = 5_000_000  # bytes, far more than 28 seconds needs
+MAX_TYPED = 1_000  # characters
 MAX_SESSIONS = 100
 
 app = FastAPI()
@@ -53,34 +53,6 @@ def speak_or_none(text):
         return None
 
 
-def read_upload(file):
-    """Check an uploaded PDF or photo, then return its text."""
-    content = file.file.read(MAX_FILE + 1)
-    if len(content) > MAX_FILE:
-        raise HTTPException(400, "That file is too big. The limit is 10 MB.")
-
-    # Look at the first bytes, because a file name can be wrong.
-    if content.startswith(b"%PDF"):
-        name, content_type = "notes.pdf", "application/pdf"
-        try:
-            pages = len(PdfReader(io.BytesIO(content)).pages)
-        except Exception:  # pypdf raises many kinds of error for damaged files
-            raise HTTPException(400, "I could not open that PDF. It may be damaged or locked.")
-        if pages > MAX_PAGES:
-            raise HTTPException(400, f"That PDF has {pages} pages. The limit is {MAX_PAGES}.")
-    elif content.startswith(b"\x89PNG"):
-        name, content_type = "notes.png", "image/png"
-    elif content.startswith(b"\xff\xd8\xff"):
-        name, content_type = "notes.jpg", "image/jpeg"
-    else:
-        raise HTTPException(400, "Please upload a PDF, PNG or JPG file.")
-
-    text = sarvam_client.parse_document(name, content, content_type)
-    if len(text) < 40:
-        raise HTTPException(422, "I could not read enough text. Try a clearer photo, or paste your notes.")
-    return text[:MAX_NOTES]
-
-
 def get_session(session_id):
     session = sessions.get(session_id)
     if session is None:
@@ -88,8 +60,16 @@ def get_session(session_id):
     return session
 
 
-def hear(audio, session):
-    """Check a recording and return the words in it."""
+def read_answer(audio, text, session):
+    """Return the student's words, from a recording or from the typing box."""
+    if audio is None:
+        text = text.strip()
+        if not any(character.isalnum() for character in text):
+            raise HTTPException(400, "Please record or type an answer first.")
+        if len(text) > MAX_TYPED:
+            raise HTTPException(400, "That answer is too long. Please make it shorter.")
+        return text
+
     recording = audio.file.read(MAX_AUDIO + 1)
     if not recording:
         raise HTTPException(400, "The recording was empty. Please record again.")
@@ -124,16 +104,20 @@ def question_for_page(session):
         "topic": session["topics"][current["topic"]]["name"],
         "action": current["action"],
         "question": current["question"],
-        "audio": speak_or_none(current["question"]),
+        # The sample viva comes with its first question already spoken.
+        "audio": current.get("audio") or speak_or_none(current["question"]),
     }
 
 
-def open_session(notes, topics, total, asked_before):
-    """Start a viva and return what the page needs to show it."""
+def open_session(notes, topics, total, asked_before, first=None):
+    """Start a viva and return what the page needs to show it.
+
+    first is a ready-made first question. Without it, we ask the AI for one.
+    """
     session = {
         "notes": notes,
         "topics": topics,
-        "current": ask_next(notes, topics, [], asked_before),
+        "current": first or ask_next(notes, topics, [], asked_before),
         "history": [],
         "total": total,
         "asked_before": asked_before,
@@ -160,16 +144,29 @@ def home():
 
 @app.post("/api/start")
 def start_viva(notes: str = Form(""), file: UploadFile | None = File(None)):
-    if file is not None and file.filename:
-        notes = read_upload(file)
-    # Browsers send Windows line endings. Use plain ones everywhere.
+    is_file = file is not None and bool(file.filename)
+    if is_file:
+        notes = notes_file.read_notes(file.filename, file.file.read(notes_file.MAX_FILE + 1))
+    # Windows uses different line endings. Use plain ones everywhere.
     notes = notes.replace("\r\n", "\n").strip()
     if len(notes) < 40:
+        if is_file:
+            raise HTTPException(422, "I could not read enough text. Try a clearer photo, paste your notes, or try the sample notes.")
         raise HTTPException(400, "Please paste a few lines of notes, or choose a file.")
+    was_cut = is_file and len(notes) > MAX_NOTES
+    if was_cut:
+        notes = notes[:MAX_NOTES]
     if len(notes) > MAX_NOTES:
         raise HTTPException(400, "These notes are too long. Please paste a shorter part.")
 
-    return open_session(notes, examiner.find_topics(notes), QUESTIONS, [])
+    return {**open_session(notes, examiner.find_topics(notes), QUESTIONS, []), "was_cut": was_cut}
+
+
+@app.post("/api/sample")
+def start_sample():
+    """Start a viva on the sample notes. This is all saved, so it costs nothing."""
+    sample = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    return open_session(sample["notes"], sample["topics"], QUESTIONS, [], sample["first"])
 
 
 @app.post("/api/practise-weak")
@@ -187,11 +184,13 @@ def practise_weak_topics(session_id: str = Form(...)):
 
 
 @app.post("/api/answer")
-def answer_question(session_id: str = Form(...), audio: UploadFile = File(...)):
-    """Mark an answer. Recording again replaces the mark for this question."""
+def answer_question(
+    session_id: str = Form(...), audio: UploadFile | None = File(None), text: str = Form("")
+):
+    """Mark a spoken or typed answer. Answering again replaces the mark."""
     session = get_session(session_id)
     current = session["current"]
-    transcript = hear(audio, session)
+    transcript = read_answer(audio, text, session)
     mark = examiner.mark_answer(
         session["notes"], current["question"], current["needed_points"], transcript
     )
@@ -247,7 +246,7 @@ def practise(session_id: str = Form(...), audio: UploadFile = File(...)):
     current = session["current"]
     if current["mark"] is None:
         raise HTTPException(400, "Please answer the question first.")
-    transcript = hear(audio, session)
+    transcript = read_answer(audio, "", session)
     after = examiner.check_points(current["question"], current["needed_points"], transcript)
     return {
         "transcript": transcript,
