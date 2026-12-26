@@ -16,7 +16,7 @@ DEFAULTS = {
     "VIVAS_PER_DAY": 40,
     "PAGES_PER_VISITOR": 20,
     "PAGES_PER_DAY": 100,
-    "RUPEES_PER_DAY": 210,
+    "RUPEES_PER_DAY": 100,
 }
 
 _used = Counter()  # what was used today, such as ("vivas", "everyone") -> 12

@@ -97,7 +97,7 @@ These were made-up answers, not recordings of real students. A test on 20 real a
 - Speech recognition sometimes adds a technical word that was not said.
 - Telugu or other languages typed in English letters are sometimes marked "not sure".
 - Everything is kept in memory: no accounts, no database, and a restart ends all vivas.
-- Each visitor gets 3 vivas a day, to protect the credits. Change this with `VIVAS_PER_VISITOR`.
+- Each visitor gets 3 vivas a day, to protect the credits. Change this with `VIVAS_PER_VISITOR`. The whole app stops for the day after about Rs 100 of credits (`RUPEES_PER_DAY`).
 
 ## The code
 
@@ -108,6 +108,7 @@ These were made-up answers, not recordings of real students. A test on 20 real a
 | `sarvam_client.py` | Every call to Sarvam |
 | `notes_file.py` | Reads uploaded files |
 | `limits.py` | Daily limits on vivas, pages and spending |
+| `render.yaml` | How to run it online on Render |
 | `static/` | The page |
 | `web/` | The 3D start page (Three.js, GSAP, Lenis and shaders). It is already built into `static/story.js` |
 | `tests/` | Automatic tests |

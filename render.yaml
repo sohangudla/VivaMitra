@@ -1,0 +1,18 @@
+# Tells Render (render.com) how to run VivaMitra online.
+# The Sarvam key is NOT here. Render asks for it when the app is first created.
+services:
+  - type: web
+    name: vivamitra
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    # Render sits in front of the app, so trust what it says about the visitor and HTTPS.
+    startCommand: python -m uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /static/style.css
+    envVars:
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: DEMO_VIDEO_URL # shown when a daily limit is reached
+        value: https://github.com/sohangudla/VivaMitra/blob/main/docs/demo.mp4
