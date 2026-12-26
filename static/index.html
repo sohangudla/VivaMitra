@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <canvas id="scene" aria-hidden="true" hidden></canvas>
   <header>
     <h1>VivaMitra</h1>
     <nav id="nav"><a href="#drop">Start</a><a href="#how">How it works</a></nav>
@@ -71,10 +72,12 @@
     <div id="how" class="dark">
       <h2>From your notes<br>to a clear answer.</h2>
       <ol>
-        <li><b>Add your notes</b>Every question comes from them.</li>
-        <li><b>Answer out loud</b>Mix your language and English the way you normally speak.</li>
-        <li><b>Say it in English</b>See what you missed, then practise the full answer.</li>
+        <li><b>Add your notes.</b><span>Every question comes from them.</span></li>
+        <li><b>Answer in your language.</b><span>Mix it with English, the way you normally speak.</span></li>
+        <li><b>See what you know.</b><span>Each point is marked, with proof from your notes.</span></li>
+        <li><b>Now say it in English.</b><span>Hear the full answer, then practise it out loud.</span><a class="button main" href="#drop">Start your viva</a></li>
       </ol>
+      <div id="storyBar" aria-hidden="true"></div>
     </div>
   </section>
 
@@ -173,5 +176,6 @@
 
   <script src="/static/motion.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/story.js" defer></script>
 </body>
 </html>

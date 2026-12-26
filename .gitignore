@@ -21,3 +21,6 @@ __pycache__/
 # Windows
 Thumbs.db
 desktop.ini
+
+# Tools for building the 3D start page
+node_modules/

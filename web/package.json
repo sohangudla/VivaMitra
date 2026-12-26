@@ -1,0 +1,8 @@
+{
+  "name": "vivamitra-story",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "vite build", "watch": "vite build --watch" },
+  "dependencies": { "gsap": "^3.15.1", "lenis": "^1.3.32", "three": "^0.188.0" },
+  "devDependencies": { "vite": "^8.4.6", "vite-plugin-glsl": "^1.6.4" }
+}

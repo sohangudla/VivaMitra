@@ -1,0 +1,113 @@
+# VivaMitra
+
+**You know the answer. Now say it in English.**
+
+VivaMitra is a voice viva coach for engineering students who think in their own language but have to answer in English.
+It asks questions from your own notes, listens to your answer in your language mixed with English, marks what you know, and then teaches you to say it in English.
+
+Built for the Sarvam Year-End Hackathon 2026. Track: **Learn a New Skill**.
+
+## Why
+
+Many students know the answer in a viva but freeze when they have to say it in English. A coach that only listens in English cannot tell "does not know it" from "cannot say it yet". VivaMitra separates the two.
+
+## How it works
+
+1. **Add your notes.** Paste them, or upload a PDF, photo, Word, PowerPoint, Excel or text file.
+2. **Listen.** The examiner asks 6 spoken questions, one at a time.
+3. **Answer aloud** in your language mixed with English. You can also type.
+4. **See your marks.** Each needed point is marked right, missed or not sure, next to the line in your notes that proves it.
+5. **Say it in English.** Hear a clear English version of your answer, then practise saying it.
+6. **Work on weak topics.** The report shows your two weakest topics and gives you a short extra round on them.
+
+A low score brings a simpler follow-up question. Full marks bring a harder one.
+
+![A marked answer, with the proof highlighted in the notes](docs/result.png)
+
+## Languages
+
+Telugu, Hindi, Tamil, Kannada, Malayalam, Marathi and Bengali, each mixed with English.
+
+## What each Sarvam product does
+
+| Product | Its job |
+|---|---|
+| **Saaras v4** | Turns mixed-language speech into text |
+| **Sarvam 105B** | Finds the topics, writes the questions and the English answer |
+| **Sarvam Prism** | Decides whether each point was said correctly, and picks the line that proves it |
+| **Bulbul v4 Flash** | Speaks as the examiner |
+| **Document AI** | Reads PDFs, photos, Word files and slides |
+
+```mermaid
+flowchart LR
+  N[Your notes] --> D[Document AI] --> Q[Sarvam 105B writes a question]
+  Q --> B[Bulbul speaks it] --> A[You answer aloud] --> S[Saaras writes it down]
+  S --> P[Prism marks each point] --> E[Marks, proof and the English answer]
+  E --> Q
+```
+
+## Run it yourself
+
+You need Python 3.11 and a [Sarvam API key](https://dashboard.sarvam.ai).
+
+```
+git clone https://github.com/sohangudla/VivaMitra.git
+cd VivaMitra
+pip install -r requirements.txt
+```
+
+Make a file called `.env` in the project folder with your key:
+
+```
+SARVAM_API_KEY=your_key_here
+```
+
+Start it, then open http://localhost:8000 and choose **Try with sample notes**:
+
+```
+python -m uvicorn main:app
+```
+
+The key stays on the server and is never sent to the browser. `.env` is ignored by Git.
+
+To change the 3D start page, edit `web/src/`, then run `npm install` and `npm run build` inside `web/`.
+
+## Tests
+
+```
+python -m pytest tests/test_app.py
+```
+
+These 92 tests use saved replies, so they need no key and cost nothing.
+The browser tests in `tests/e2e/` also need Playwright and a running copy of the app. Their results are in [QA_REPORT.md](QA_REPORT.md).
+
+## Marking checks so far
+
+On 83 points from answers we wrote ourselves, including some in each of the 7 languages, VivaMitra marked 81 as expected. It gave no credit for a wrong point, and showed the other two as "not sure".
+These were made-up answers, not recordings of real students. A test on 20 real answers marked by hand comes next.
+
+## Known limits
+
+- Marks come from AI and can be wrong. The proof line is there so you can check.
+- A long point can count as right even if a small part of it was left out.
+- Speech recognition sometimes adds a technical word that was not said.
+- Telugu or other languages typed in English letters are sometimes marked "not sure".
+- Everything is kept in memory: no accounts, no database, and a restart ends all vivas.
+- Each visitor gets 3 vivas a day, to protect the credits. Change this with `VIVAS_PER_VISITOR`.
+
+## The code
+
+| File | What it does |
+|---|---|
+| `main.py` | The web server |
+| `examiner.py` | Questions, marking and the report |
+| `sarvam_client.py` | Every call to Sarvam |
+| `notes_file.py` | Reads uploaded files |
+| `limits.py` | Daily limits on vivas, pages and spending |
+| `static/` | The page |
+| `web/` | The 3D start page (Three.js, GSAP, Lenis and shaders). It is already built into `static/story.js` |
+| `tests/` | Automatic tests |
+
+## Built with AI help
+
+AI coding tools (Claude Code and Antigravity) were used to write and test this project.

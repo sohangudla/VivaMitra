@@ -104,9 +104,33 @@ textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px
 .badge, #marks b { padding: 2px 9px; border-radius: 7px; font-size: .82rem; font-weight: 500; color: #1f4fc0; background: #e4ecfd; }
 .dark { margin-top: 96px; padding: 56px; border-radius: 28px; color: #fff; background: #171719; scroll-margin-top: 90px; }
 .dark h2 { font-size: clamp(2rem, 4.6vw, 2.9rem); line-height: 1.04; }
-.dark ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 40px; padding: 0; list-style: none; color: #b9b9c2; }
+.dark ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; margin-top: 40px; padding: 0; list-style: none; color: #b9b9c2; }
 .dark li { padding-top: 16px; border-top: 1px solid #3a3a40; }
 .dark b { display: block; margin-bottom: 4px; font-weight: 500; color: #fff; }
+.dark .button { margin-top: 22px; }
+
+/* Clean ground behind small text, so the dots never run through it */
+.moving .ticks li { padding: 2px 12px 2px 5px; border-radius: 99px; background: var(--page); }
+
+/* The 3D dots, and the scroll story. story.js adds "moving" when both can run. */
+#scene { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+.lenis.lenis-smooth, .lenis { scroll-behavior: auto; }
+.moving .dark { height: 520vh; margin-top: 30vh; padding: 0; border-radius: 0; background: none; scroll-margin-top: 0; }
+.moving .dark h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.moving .dark ol { position: sticky; top: 0; display: block; height: 100vh; margin: 0; }
+.moving .dark li { position: absolute; left: 0; top: 50%; width: min(500px, 47%); padding: 0; border: 0; transform: translateY(-50%); }
+.moving .dark b { margin-bottom: 18px; font: 400 clamp(2.6rem, 5.6vw, 4.6rem)/1 var(--serif); letter-spacing: -.04em; }
+.moving .dark li span { display: block; max-width: 22em; font-size: 1.2rem; color: #aeb8d6; }
+.moving .dark li:not(:first-child) :is(b, span, a) { visibility: hidden; }
+.moving .dark .button { margin-top: 32px; transition: none; }
+#storyBar { display: none; }
+.moving #storyBar { display: block; position: fixed; left: 0; right: 0; top: 0; z-index: 4; height: 3px; background: var(--blue); transform: scaleX(0); transform-origin: left; }
+.night body > footer { color: #8f9abb; background: none; }
+header { transition: background .4s, color .4s; }
+.night header { color: #fff; background: #0a0c1599; }
+.night nav { background: #ffffff14; box-shadow: 0 0 0 1px #ffffff26; }
+.night nav a { color: #c6cee6; }
+.night nav a:hover { color: #fff; background: #ffffff1f; }
 
 /* ---- Viva: questions, answer, notes ---- */
 .three { grid-template-columns: 176px minmax(0, 1fr) 300px; }
@@ -219,6 +243,12 @@ aside details { position: sticky; top: 84px; }
   .topic { padding: 20px 0; }
   .dark { margin: 56px -6px 0; padding: 40px 26px; }
   .dark ol { grid-template-columns: 1fr; gap: 26px; margin-top: 32px; }
+  .moving #drop { background: var(--page); box-shadow: 0 0 0 22px var(--page); }
+  .moving .dark { margin: 50vh 0 0; padding: 0; }
+  .moving .dark ol { margin: 0; }
+  .moving .dark li { top: auto; bottom: 9vh; width: 100%; transform: none; }
+  .moving .dark b { font-size: 2.7rem; margin-bottom: 12px; }
+  .moving .dark .button { width: 100%; }
 }
 
 @keyframes up { from { opacity: 0; transform: translateY(24px); } }
