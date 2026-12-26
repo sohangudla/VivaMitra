@@ -122,6 +122,7 @@ def install_standard_api_mocks(page, state):
                 "transcript": f"Answer for question {q} in mixed language",
                 "score": score,
                 "correct_points": ["Minimum time data stays stable"],
+                "partly_points": [],
                 "missed_points": ["After active clock edge"] if score < 5 else [],
                 "unsure_points": ["Clock edge polarity"] if q == 3 else [],
                 "evidence_quote": "- Hold time is the minimum time data must stay stable after the active clock edge.",
@@ -171,8 +172,8 @@ def install_standard_api_mocks(page, state):
             body = {
                 "transcript": "Hold time is the minimum time data must stay stable after the active clock edge.",
                 "points": [
-                    {"text": "Minimum time data stays stable", "before": True, "after": True},
-                    {"text": "After active clock edge", "before": False, "after": True},
+                    {"text": "Minimum time data stays stable", "before": "covered", "after": "covered"},
+                    {"text": "After active clock edge", "before": "missed", "after": "covered"},
                 ],
             }
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
@@ -768,6 +769,7 @@ def test_part4_browser_xss(browser):
                 "transcript": '<script>window.__xss=3</script>answer',
                 "score": 2,
                 "correct_points": ['<img src=x onerror="window.__xss=4">'],
+                "partly_points": [],
                 "missed_points": ['<script>window.__xss=5</script>'],
                 "unsure_points": [],
                 "evidence_quote": f"- {xss_line}",

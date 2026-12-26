@@ -400,7 +400,7 @@ function showMark(data) {
   el("score").style.setProperty("--part", data.score * 20 + "%");
   el("transcript").textContent = data.transcript;
   el("feedback").textContent = data.spoken_feedback.replace(/^\d out of 5\. /, "");
-  for (const [name, points] of [["correct", data.correct_points], ["missed", data.missed_points], ["unsure", data.unsure_points]]) {
+  for (const [name, points] of [["correct", data.correct_points], ["partly", data.partly_points], ["missed", data.missed_points], ["unsure", data.unsure_points]]) {
     showList(el(name), points);
     el(name + "Box").hidden = !points.length;
   }
@@ -440,10 +440,9 @@ el("practiseButton").onclick = () => {
     el("status").textContent = "Checking your practice...";
     try {
       const data = await send("/api/practice", { session_id: sessionId, audio });
-      const word = (covered) => (covered ? "covered" : "missed");
       el("practiceTranscript").textContent = data.transcript;
       showList(el("practicePoints"), data.points.map((point) =>
-        `${point.text}: ${word(point.before)} before, ${word(point.after)} now`));
+        `${point.text}: ${point.before} before, ${point.after} now`));
       el("practiceBox").hidden = false;
       el("status").textContent = "Practice checked. Your score has not changed.";
       el("practiceBox").scrollIntoView({ behavior: "smooth", block: "center" });

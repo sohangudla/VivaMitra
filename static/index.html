@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fcfcfb">
   <title>VivaMitra</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Newsreader:opsz,wght@6..72,400&display=swap">
   <link rel="stylesheet" href="/static/style.css">
@@ -115,6 +116,11 @@
             <audio id="feedbackAudio"></audio>
             <div><h3 class="soft">Your answer</h3><p id="transcript"></p></div>
             <div id="correctBox"><h3 class="soft">What was right</h3><ul id="correct" class="points"></ul></div>
+            <div id="partlyBox">
+              <h3 class="soft">What was partly right</h3>
+              <ul id="partly" class="points"></ul>
+              <p class="soft">You said some of this and left something out, so it got half marks.</p>
+            </div>
             <div id="missedBox"><h3 class="soft">What you missed</h3><ul id="missed" class="points"></ul></div>
             <div id="unsureBox">
               <h3 class="soft">I was not sure about</h3>

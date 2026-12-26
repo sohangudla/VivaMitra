@@ -168,6 +168,7 @@ summary { padding: 8px 0; cursor: pointer; font-weight: 500; }
 .points li { position: relative; padding: 3px 0 3px 26px; }
 .points li::before { position: absolute; left: 2px; font-weight: 600; }
 #correct li::before { content: "✓"; color: var(--green); }
+#partly li::before { content: "½"; color: var(--amber); }
 #missed li::before { content: "✗"; color: var(--red); }
 #unsure li::before { content: "?"; color: var(--amber); }
 mark { color: inherit; padding: 2px 4px; border-radius: 4px; background: #dfe9ff; -webkit-box-decoration-break: clone; box-decoration-break: clone; }

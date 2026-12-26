@@ -39,10 +39,10 @@ def question_reply(text="What is hold time?", needed=("point one", "point two"))
     return chat_reply(question=text, needed_points=list(needed), keyterms=["hold time"])
 
 
-def prism_reply(*chances):
-    """Prism's reply, from the chance that each point was right."""
+def prism_reply(*chances, partly=0.0):
+    """Prism's reply, from the chance that each point was right (or partly right)."""
     answers = {
-        str(i): {"type": "choice", "probabilities": {"correct": c, "wrong": 0.0, "missing": 1 - c}}
+        str(i): {"type": "choice", "probabilities": {"correct": c, "partly": partly, "wrong": 0.0, "missing": 1 - c - partly}}
         for i, c in enumerate(chances)
     }
     return {"answers": answers}
@@ -498,7 +498,7 @@ def test_practice_compares_points_but_keeps_the_score(client, fake):
     answer(client, session_id)
     fake.prism.append(prism_reply(0.9, 0.9))
     points = answer(client, session_id, url="/api/practice").json()["points"]
-    assert [(p["before"], p["after"]) for p in points] == [(True, True), (False, True)]
+    assert [(p["before"], p["after"]) for p in points] == [("covered", "covered"), ("missed", "covered")]
     assert main.sessions[session_id]["current"]["mark"]["score"] == 3
 
 
@@ -543,7 +543,7 @@ def test_feedback_follows_the_students_language(fake):
 
 
 @pytest.mark.parametrize("results, score", [
-    (["right"], 5), (["missed"], 0), (["unsure"], 0),
+    (["right"], 5), (["missed"], 0), (["unsure"], 0), (["partly"], 3), (["right", "partly"], 4),
     (["right", "missed"], 3), (["right", "missed", "missed"], 2),
     (["right", "right", "missed"], 3), (["right"] * 3 + ["unsure"], 4),
 ])
@@ -562,6 +562,19 @@ def test_unsure_points_are_shown_but_do_not_count(fake):
     result = mark()
     assert result["score"] == 3
     assert result["unsure_points"] == ["b"] and result["missed_points"] == []
+
+
+def test_half_an_answer_gets_half_marks(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    fake.prism.append(prism_reply(0.4, 0.0, partly=0.5))  # both points were only partly said
+    result = answer(client, session_id).json()
+    assert result["score"] == 3
+    assert result["partly_points"] and not result["correct_points"] and not result["missed_points"]
+    fake.prism.append(prism_reply(0.9, 0.1, partly=0.05))
+    points = answer(client, session_id, url="/api/practice").json()["points"]
+    assert [(p["before"], p["after"]) for p in points] == [("partly covered", "covered"), ("partly covered", "missed")]
+    fake.chat.append(question_reply("Before or after which edge?"))
+    assert client.post("/api/next", data={"session_id": session_id}).json()["action"] == "followup"
 
 
 def test_supporting_line_is_taken_from_the_notes(fake):

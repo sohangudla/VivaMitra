@@ -277,7 +277,9 @@ def next_question(session_id: str = Form(...)):
         "action": current["action"],
         "question": current["question"],
         "score": current["mark"]["score"],
-        "missed_points": current["mark"]["missed_points"] + current["mark"]["unsure_points"],
+        "missed_points": [
+            point for kind in ("missed_points", "partly_points", "unsure_points") for point in current["mark"][kind]
+        ],
     }
     history = session["history"] + [turn]
     limits.print_bill(session_id[:6], session["bill"])
@@ -313,13 +315,20 @@ def practise(session_id: str = Form(...), audio: UploadFile = File(...)):
         raise HTTPException(400, "Please answer the question first.")
     transcript = read_answer(audio, "", session)
     after = examiner.check_points(current["question"], current["needed_points"], transcript)
+    words = {"right": "covered", "partly": "partly covered"}  # anything else is "missed"
+
+    def before(point):
+        if point in current["mark"]["correct_points"]:
+            return "covered"
+        return "partly covered" if point in current["mark"]["partly_points"] else "missed"
+
     return {
         "transcript": transcript,
         "points": [
             {
                 "text": point,
-                "before": point in current["mark"]["correct_points"],
-                "after": result == "right",
+                "before": before(point),
+                "after": words.get(result, "missed"),
             }
             for point, result in zip(current["needed_points"], after)
         ],

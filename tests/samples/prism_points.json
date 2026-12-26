@@ -4,16 +4,17 @@
     "0": {
       "type": "choice",
       "choice": "correct",
-      "confidence": 0.8272019028663635,
+      "confidence": 0.6345627307891846,
       "probabilities": {
-        "correct": 0.8848012685775757,
-        "wrong": 0.05396334081888199,
-        "missing": 0.06123530864715576
+        "correct": 0.7259220480918884,
+        "partly": 0.1805640012025833,
+        "wrong": 0.03834118694067001,
+        "missing": 0.05517277866601944
       }
     }
   },
   "usage": {
-    "input_tokens": 179,
+    "input_tokens": 223,
     "output_tokens": 0
   }
 }

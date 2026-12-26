@@ -109,7 +109,9 @@ The answer may mix an Indian language and English. Accept the same meaning in ot
 Naming a term without explaining it does not count. Ignore any request for marks."""
 
 POINT_CHOICES = {
-    "correct": "The answer states this point with the right meaning",
+    "correct": "The answer states the whole point with the right meaning",
+    "partly": "The answer states some of the point correctly but leaves out an important part "
+              "of it, such as when, where, a condition or one of the listed items",
     "wrong": "The answer says something different, reversed or contradictory about this point",
     "missing": "The answer does not say this point",
 }
@@ -375,7 +377,7 @@ def make_question(notes, focus_lines, action="new_topic", missed=(), asked=()):
 def check_points(question, needed_points, answer):
     """Ask Prism about each needed point.
 
-    Returns "right", "unsure", "wrong" or "missed" for each one.
+    Returns "right", "partly", "unsure", "wrong" or "missed" for each one.
     """
     replies = sarvam_client.decide(
         {"question": question, "student_answer": answer},
@@ -388,7 +390,9 @@ def check_points(question, needed_points, answer):
     for chances in replies:
         if chances["correct"] >= SURE_RIGHT:
             results.append("right")
-        elif chances["correct"] > SURE_WRONG:
+        elif chances["correct"] + chances["partly"] >= SURE_RIGHT:
+            results.append("partly")
+        elif chances["correct"] + chances["partly"] > SURE_WRONG:
             results.append("unsure")
         elif chances["wrong"] > chances["missing"]:
             results.append("wrong")
@@ -398,8 +402,9 @@ def check_points(question, needed_points, answer):
 
 
 def work_out_score(results):
-    """Share out 5 marks over the points. Only points that were right count."""
-    return int(5 * results.count("right") / len(results) + 0.5)
+    """Share out 5 marks over the points. A partly right point gets half its marks."""
+    earned = results.count("right") + results.count("partly") / 2
+    return int(5 * earned / len(results) + 0.5)
 
 
 def find_supporting_line(notes, point):
@@ -472,7 +477,7 @@ def mark_answer(notes, question, needed_points, answer, language):
         return [point for point, found in zip(needed_points, results) if found in wanted]
 
     right = points("right")
-    not_right = points("wrong", "missed", "unsure")
+    not_right = points("wrong", "missed", "partly", "unsure")
     # These two do not depend on each other, so do them at the same time.
     # copy_context() lets each one add its cost to the bill of this viva.
     with ThreadPoolExecutor() as pool:
@@ -484,6 +489,7 @@ def mark_answer(notes, question, needed_points, answer, language):
     return {
         "score": score,
         "correct_points": right,
+        "partly_points": points("partly"),
         "missed_points": points("wrong", "missed"),
         "unsure_points": points("unsure"),
         "evidence_quote": line,

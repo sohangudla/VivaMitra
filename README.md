@@ -87,13 +87,17 @@ The browser tests in `tests/e2e/` also need Playwright and a running copy of the
 
 ## Marking checks so far
 
-On 83 points from answers we wrote ourselves, including some in each of the 7 languages, VivaMitra marked 81 as expected. It gave no credit for a wrong point, and showed the other two as "not sure".
-These were made-up answers, not recordings of real students. A test on 20 real answers marked by hand comes next.
+An answer that leaves out part of a point now gets half marks for it. We added this after finding that such answers sometimes got full marks.
+
+- On 46 answers we wrote and labelled ourselves, 43 were marked as expected. Before the change it was 35. No wrong answer got credit. We used these same answers to choose the change, so new answers may do worse.
+- An earlier test of the old marking, on 83 points in all 7 languages, marked 81 as expected.
+
+These were made-up answers, not real students. The next test has 20 new answers marked by hand first: fill in `accuracy/marking_sheet.csv`, then run `python accuracy_test.py`.
 
 ## Known limits
 
 - Marks come from AI and can be wrong. The proof line is there so you can check.
-- A long point can count as right even if a small part of it was left out.
+- Part of an answer can still be judged too kindly or too strictly, above all when one point holds several facts.
 - Speech recognition sometimes adds a technical word that was not said.
 - Telugu or other languages typed in English letters are sometimes marked "not sure".
 - Everything is kept in memory: no accounts, no database, and a restart ends all vivas.
@@ -111,6 +115,7 @@ These were made-up answers, not recordings of real students. A test on 20 real a
 | `render.yaml` | How to run it online on Render |
 | `static/` | The page |
 | `web/` | The 3D start page (Three.js, GSAP, Lenis and shaders). It is already built into `static/story.js` |
+| `accuracy_test.py` | Compares the app's marks with marks given by hand |
 | `tests/` | Automatic tests |
 
 ## Built with AI help
