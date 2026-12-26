@@ -5,6 +5,10 @@
 VivaMitra is a voice viva coach for engineering students who think in their own language but have to answer in English.
 It asks questions from your own notes, listens to your answer in your language mixed with English, marks what you know, and then teaches you to say it in English.
 
+[![Watch the demo](docs/demo-poster.jpg)](docs/demo.mp4)
+
+**[Watch the demo video](docs/demo.mp4)** (1 min 48 s, the real app)
+
 Built for the Sarvam Year-End Hackathon 2026. Track: **Learn a New Skill**.
 
 ## Why
@@ -110,4 +114,4 @@ These were made-up answers, not recordings of real students. A test on 20 real a
 
 ## Built with AI help
 
-AI coding tools (Claude Code and Antigravity) were used to write and test this project.
+AI coding tools (Claude Code and Antigravity) were used to write and test this project. The demo video is a recording of the real app. The student's voice in it is AI-generated, and the waiting time is shortened.
