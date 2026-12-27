@@ -75,6 +75,16 @@ function replay(audio) {
   audio.currentTime = 0;
   audio.play().catch(() => {});
 }
+// An iPhone only lets a sound start by itself if a tap has played that player
+// before. So the first tap plays a very short silence in each of them.
+const QUIET = "data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
+document.addEventListener("click", () => {
+  for (const audio of document.querySelectorAll("audio")) {
+    if (audio.src) continue;
+    audio.src = QUIET;
+    audio.play().catch(() => {});
+  }
+}, { once: true, capture: true });
 el("replayQuestion").onclick = () => replay(el("questionAudio"));
 el("replayFeedback").onclick = () => replay(el("feedbackAudio"));
 

@@ -542,6 +542,17 @@ def test_feedback_follows_the_students_language(fake):
     assert "You covered every point." in mark("Data must be stable")["spoken_feedback"]
 
 
+def test_half_right_answer_is_not_called_wrong(fake):
+    """A tester got 3 out of 5 but was told "You did not explain this correctly"."""
+    fake.prism.append(prism_reply(0.05, 0.05, partly=0.9))
+    assert mark("Data must be stable")["spoken_feedback"] == "3 out of 5. You said only part of this: a. b."
+
+
+def test_remark_names_the_missed_point_before_a_partly_right_one():
+    remark = examiner.make_remark("English", ["a", "b"], ["a"], "en-IN")
+    assert remark == "You did not explain this correctly: b."
+
+
 @pytest.mark.parametrize("results, score", [
     (["right"], 5), (["missed"], 0), (["unsure"], 0), (["partly"], 3), (["right", "partly"], 4),
     (["right", "missed"], 3), (["right", "missed", "missed"], 2),
@@ -781,7 +792,7 @@ def test_telugu_feedback_uses_the_telugu_setting(fake):
 
 @pytest.mark.parametrize("language", sarvam_client.LANGUAGES)
 def test_every_language_is_used_from_start_to_remark(client, fake, language):
-    all_right, something_missed = examiner.REMARKS[language]
+    all_right, something_missed, only_part = examiner.REMARKS[language]
     session_id = client.post("/api/sample", data={"language": language}).json()["session_id"]
     fake.transcript = {"transcript": all_right}
     fake.will_mark(*[0.0] * len(main.sessions[session_id]["current"]["needed_points"]))

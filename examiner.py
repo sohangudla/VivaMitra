@@ -120,14 +120,14 @@ POINT_CHOICES = {
 # These are fixed sentences, because an AI writer sometimes told students that
 # they had said something they never said.
 REMARKS = {
-    "en-IN": ("Well done! You covered every point.", "You did not explain this correctly:"),
-    "te-IN": ("బాగుంది! మీరు అన్ని points సరిగ్గా చెప్పారు.", "మీరు ఇది సరిగ్గా చెప్పలేదు:"),
-    "hi-IN": ("बहुत अच्छा! आपने सभी points सही बताए।", "आपने यह सही से नहीं बताया:"),
-    "ta-IN": ("நன்று! நீங்கள் எல்லா points-ஐயும் சரியாகச் சொன்னீர்கள்.", "இதை நீங்கள் சரியாகச் சொல்லவில்லை:"),
-    "kn-IN": ("ಚೆನ್ನಾಗಿದೆ! ನೀವು ಎಲ್ಲಾ points ಸರಿಯಾಗಿ ಹೇಳಿದ್ದೀರಿ.", "ಇದನ್ನು ನೀವು ಸರಿಯಾಗಿ ಹೇಳಲಿಲ್ಲ:"),
-    "ml-IN": ("നന്നായി! നിങ്ങൾ എല്ലാ points-ഉം ശരിയായി പറഞ്ഞു.", "ഇത് നിങ്ങൾ ശരിയായി പറഞ്ഞില്ല:"),
-    "mr-IN": ("छान! तुम्ही सगळे points बरोबर सांगितले.", "तुम्ही हे बरोबर सांगितले नाही:"),
-    "bn-IN": ("দারুণ! আপনি সব points ঠিকভাবে বলেছেন।", "আপনি এটা ঠিকভাবে বলেননি:"),
+    "en-IN": ("Well done! You covered every point.", "You did not explain this correctly:", "You said only part of this:"),
+    "te-IN": ("బాగుంది! మీరు అన్ని points సరిగ్గా చెప్పారు.", "మీరు ఇది సరిగ్గా చెప్పలేదు:", "మీరు ఇందులో కొంత భాగం మాత్రమే చెప్పారు:"),
+    "hi-IN": ("बहुत अच्छा! आपने सभी points सही बताए।", "आपने यह सही से नहीं बताया:", "आपने इसका कुछ हिस्सा ही बताया:"),
+    "ta-IN": ("நன்று! நீங்கள் எல்லா points-ஐயும் சரியாகச் சொன்னீர்கள்.", "இதை நீங்கள் சரியாகச் சொல்லவில்லை:", "இதில் ஒரு பகுதியை மட்டுமே சொன்னீர்கள்:"),
+    "kn-IN": ("ಚೆನ್ನಾಗಿದೆ! ನೀವು ಎಲ್ಲಾ points ಸರಿಯಾಗಿ ಹೇಳಿದ್ದೀರಿ.", "ಇದನ್ನು ನೀವು ಸರಿಯಾಗಿ ಹೇಳಲಿಲ್ಲ:", "ನೀವು ಇದರಲ್ಲಿ ಸ್ವಲ್ಪ ಭಾಗ ಮಾತ್ರ ಹೇಳಿದ್ದೀರಿ:"),
+    "ml-IN": ("നന്നായി! നിങ്ങൾ എല്ലാ points-ഉം ശരിയായി പറഞ്ഞു.", "ഇത് നിങ്ങൾ ശരിയായി പറഞ്ഞില്ല:", "ഇതിൽ കുറച്ചു ഭാഗം മാത്രമേ നിങ്ങൾ പറഞ്ഞുള്ളൂ:"),
+    "mr-IN": ("छान! तुम्ही सगळे points बरोबर सांगितले.", "तुम्ही हे बरोबर सांगितले नाही:", "तुम्ही यातला काही भागच सांगितला:"),
+    "bn-IN": ("দারুণ! আপনি সব points ঠিকভাবে বলেছেন।", "আপনি এটা ঠিকভাবে বলেননি:", "আপনি এর কিছুটা অংশই বলেছেন:"),
 }
 
 ENGLISH_PROMPT = """You help a student say a viva answer in clear English.
@@ -435,18 +435,21 @@ def write_text(prompt, user):
     return None
 
 
-def make_remark(answer, not_right, language):
+def make_remark(answer, not_right, partly, language):
     """Return what the examiner says, in the student's own mix of languages.
 
-    not_right has the points that did not count. The first two are named, so the
-    remark stays short enough to listen to. The page shows all of them.
+    not_right has the points without full marks, and partly has the ones among
+    them that got half marks. Only two are named, so the remark stays short
+    enough to listen to. The page shows all of them.
     """
     if not sarvam_client.has_indian_letters(answer):
         language = "en-IN"  # the student answered in English only
-    all_right, something_missed = REMARKS[language]
+    all_right, something_missed, only_part = REMARKS[language]
     if not not_right:
         return all_right
-    return something_missed + " " + " ".join(point.rstrip(".") + "." for point in not_right[:2])
+    missed = [point for point in not_right if point not in partly]
+    start = something_missed if missed else only_part
+    return start + " " + " ".join(point.rstrip(".") + "." for point in (missed or partly)[:2])
 
 
 def write_english(question, right_points):
@@ -493,7 +496,7 @@ def mark_answer(notes, question, needed_points, answer, language):
         "missed_points": points("wrong", "missed"),
         "unsure_points": points("unsure"),
         "evidence_quote": line,
-        "spoken_feedback": shorten(f"{score} out of 5. {make_remark(answer, not_right, language)}"),
+        "spoken_feedback": shorten(f"{score} out of 5. {make_remark(answer, not_right, points('partly'), language)}"),
         "interview_answer": english,
         # The added part is the real line from the notes, without its bullet.
         "added_point": shorten((line or not_right[0]).lstrip("-*• ")) if not_right else "",
