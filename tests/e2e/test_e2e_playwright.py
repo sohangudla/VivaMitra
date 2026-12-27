@@ -348,9 +348,21 @@ def test_part2_3_and_4_full_viva_and_practice(browser):
     assert page.locator("#overall").inner_text().startswith("4")
     assert "Setup and Hold" in page.locator("#weakest").inner_text()
 
+    # Revision sheet: every question with its English answer, and it can be shared
+    rows = page.locator("#revision li")
+    assert rows.count() == 6
+    assert "What is setup time?" in rows.nth(0).inner_text() and "3 / 5" in rows.nth(0).inner_text()
+    assert "Hold time is the minimum time data must remain stable." in rows.nth(5).inner_text()
+    page.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }")
+    page.click("#shareButton")
+    page.wait_for_function("window.copied")
+    assert "6. Mock question 6" in page.evaluate("window.copied")
+    assert "Copied" in page.locator("#shareStatus").inner_text()
+
     # Practise weak topics
     page.click("#weakButton")
     page.wait_for_selector("#viva:not([hidden])")
+    assert page.evaluate("sheet.length") == 0  # the new round starts a new sheet
     assert any(c["path"] == "/api/practise-weak" for c in state["calls"])
     assert "Question 1 of 4" in page.locator("#progress").inner_text()
 

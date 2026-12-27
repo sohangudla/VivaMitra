@@ -6,6 +6,7 @@ const el = (id) => document.getElementById(id);
 let sessionId = null;
 let notes = "";
 let marks = [];   // the score of each question, or null if it is not marked yet
+let sheet = [];   // each question with its English answer, for the report
 let current = 0;  // the question on screen, counted from 0
 let recorder = null;
 
@@ -39,7 +40,7 @@ function allow(...names) {
     button.disabled = !names.includes(button.id);
   }
 }
-const allowStart = () => allow("startButton", "sampleButton", "removeButton", "weakButton", "newButton");
+const allowStart = () => allow("startButton", "sampleButton", "removeButton", "weakButton", "newButton", "shareButton");
 const allowAnswer = () => allow("newButton", "replayQuestion", "recordButton", "typedButton");
 function allowAfterMark() {
   allow("newButton", "replayQuestion", "recordButton", "typedButton", "replayFeedback", "nextButton", "hearButton", "practiseButton");
@@ -208,6 +209,7 @@ function openViva(data) {
   sessionId = data.session_id;
   notes = data.notes;
   marks = Array(data.total).fill(null);
+  sheet = [];
   el("topics").textContent = data.topics.join(", ");
   showQuestion(data);
   if (data.was_cut) el("status").textContent += " Your file was very long, so I used only the first part.";
@@ -314,12 +316,42 @@ function showReport(report) {
   }
   saveScores(saved);
 
+  showSheet();
   showList(el("weakest"), report.weakest.map((number) => report.topics[number].name));
   el("weakBox").hidden = !report.weakest.length;
   el("noWeak").hidden = report.weakest.length > 0;
   el("status").textContent = "";
   showScreen("reportBox");
 }
+
+// ---- Revision sheet ----
+
+function showSheet() {
+  el("revision").replaceChildren();
+  for (const { question, score, answer } of sheet) {
+    const row = add(el("revision"), "li");
+    add(row, "b", question);
+    add(row, "span", `${score} / 5`, "soft");
+    add(row, "p", answer);
+  }
+  el("shareStatus").textContent = "";
+}
+
+// On a phone this opens the share menu (WhatsApp, Notes...). Otherwise it copies.
+el("shareButton").onclick = async () => {
+  const lines = sheet.map(({ question, answer }, i) => `${i + 1}. ${question}\n${answer}`);
+  const text = ["My VivaMitra revision sheet", ...lines].join("\n\n");
+  try {
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      await navigator.share({ text });
+    } else {
+      await navigator.clipboard.writeText(text);
+      el("shareStatus").textContent = "Copied. Paste it anywhere.";
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") el("shareStatus").textContent = "Could not share it. Please select the text and copy it.";
+  }
+};
 
 // ---- Recording ----
 
@@ -404,6 +436,9 @@ el("recordButton").onclick = () => record((audio) => submit({ audio }), () => {
 
 function showMark(data) {
   marks[current] = data.score;
+  // The English answer, then the line from the notes that was missing.
+  const answer = [data.interview_answer, data.added_point.replace(/^\/\/\s*/, "")].filter(Boolean).join(" ");
+  sheet[current] = { question: el("question").textContent, score: data.score, answer };
   showMarks();
   el("score").replaceChildren();
   add(el("score"), "b", data.score);

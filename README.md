@@ -25,6 +25,7 @@ Many students know the answer in a viva but freeze when they have to say it in E
 4. **See your marks.** Each needed point is marked right, partly right, missed or not sure, next to the line in your notes that proves it.
 5. **Say it in English.** Hear a clear English version of your answer, then practise saying it.
 6. **Work on weak topics.** The report shows your two weakest topics and gives you a short extra round on them.
+7. **Keep your revision sheet.** The report lists every question with its English answer. One tap shares it to WhatsApp or copies it, so you can revise before the real viva.
 
 A low score brings a simpler follow-up question. Full marks bring a harder one.
 

@@ -188,6 +188,12 @@ aside details { position: sticky; top: 84px; }
 .topic + .topic { border-top: 1px solid var(--line); }
 .topic b { font-weight: 500; }
 .topic .soft { grid-column: 1 / -1; }
+#revisionBox { margin-top: 26px; padding-top: 28px; border-top: 1px solid var(--line); }
+#revision { margin: 14px 0 22px; padding: 0; list-style: none; }
+#revision li { display: grid; grid-template-columns: 1fr auto; gap: 5px 14px; padding: 15px 0; }
+#revision li + li { border-top: 1px solid var(--line); }
+#revision b { font-weight: 500; }
+#revision p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
 .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--warm); overflow: hidden; }
 .bar div { height: 100%; border-radius: 3px; background: var(--blue); transform-origin: left; animation: grow .9s var(--ease) .3s backwards; }
 
@@ -241,6 +247,8 @@ aside details { position: sticky; top: 84px; }
   .part .buttons button { flex: 1 1 auto; }
   .main { min-height: 54px; }
   #reportBox { padding-top: 28px; }
+  #reportBox .window { display: flex; flex-direction: column; }
+  #reportBox .side { order: -1; margin: 0 0 44px; padding-top: 0; border-top: 0; } /* the score comes first, the long sheet last */
   .topic { padding: 20px 0; }
   .dark { margin: 56px -6px 0; padding: 40px 26px; }
   .dark ol { grid-template-columns: 1fr; gap: 26px; margin-top: 32px; }
