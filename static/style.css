@@ -41,8 +41,8 @@ button, .button {
 }
 button:hover:enabled, .button:hover { filter: brightness(.97); }
 button:active:enabled, .button:active { transform: scale(.97); }
-.main { color: #fff; background: linear-gradient(#447cf0, #2559da); border-color: #2150c4; box-shadow: inset 0 1px 0 #ffffff59, 0 2px 5px #2559da4d; }
-.main:hover:enabled, a.main:hover { filter: brightness(1.08); }
+.main { color: #fff; background: linear-gradient(#3069e4, #2152cf); border-color: #2150c4; box-shadow: inset 0 1px 0 #ffffff59, 0 2px 5px #2559da4d; }
+.main:hover:enabled, a.main:hover { filter: brightness(1.05); }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible, #fileLabel:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -142,7 +142,7 @@ header { transition: background .4s, color .4s; }
 .recorder { display: flex; align-items: center; gap: 20px; margin: 28px 0 14px; padding: 18px; border-radius: 18px; background: var(--warm); }
 .recorder > div { flex: 1; min-width: 0; }
 .round { flex: none; width: 84px; height: 84px; padding: 0; border-radius: 50%; }
-#recordButton { color: #fff; background: linear-gradient(#447cf0, #2559da); border-color: #2150c4; box-shadow: inset 0 1px 0 #ffffff59, 0 6px 16px #2559da59; }
+#recordButton { color: #fff; background: linear-gradient(#3069e4, #2152cf); border-color: #2150c4; box-shadow: inset 0 1px 0 #ffffff59, 0 6px 16px #2559da59; }
 #recordButton svg { width: 34px; height: 34px; fill: currentColor; }
 /* The red ring empties as the time runs out. */
 #stopButton { border: 0; background: conic-gradient(var(--red) var(--left, 100%), #f1d3d5 0); }

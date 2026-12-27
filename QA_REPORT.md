@@ -43,6 +43,8 @@
 ## Bugs Found
 
 ### Bug 1: Primary `.main` buttons fail WCAG AA text contrast on top half of gradient
+
+**Fixed on 27 December 2026:** the blue is darker, and the lightest part now measures 4.9:1.
 - **Severity:** Medium (Accessibility)
 - **File and line:** `static/style.css` line 44 (`.main { color: #fff; background: linear-gradient(#447cf0, #2559da); ... }`)
 - **Exact steps:**

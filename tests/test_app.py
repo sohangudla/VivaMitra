@@ -761,6 +761,16 @@ def test_empty_recording_and_old_session(client, fake):
     assert answer(client, "unknown").status_code == 404
 
 
+def test_empty_file_is_explained(client, fake):
+    reply = client.post("/api/start", files={"file": ("empty.txt", b"", "text/plain")})
+    assert reply.status_code == 422 and "not find enough text" in reply.json()["detail"]
+    assert fake.calls == []
+
+
+def test_api_pages_are_not_public(client):
+    assert [client.get(page).status_code for page in ("/docs", "/redoc", "/openapi.json")] == [404] * 3
+
+
 def test_short_notes_are_refused(client, fake):
     assert client.post("/api/start", data={"notes": "hi"}).status_code == 400
     assert fake.calls == []

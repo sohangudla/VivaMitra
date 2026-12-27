@@ -29,7 +29,7 @@ MAX_TYPED = 1_000  # characters
 MAX_SESSIONS = 100
 MAX_TRIES = 6  # answers and practice attempts for one question, as each one costs money
 
-app = FastAPI()
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)  # visitors do not need the API pages
 app.mount("/static", StaticFiles(directory=STATIC))  # the style and scripts of the page
 
 # One session is one viva (all lost when the server restarts):
@@ -218,7 +218,7 @@ def open_viva(notes, file, language, visitor):
     notes = notes.replace("\r\n", "\n").strip()
     if len(notes) < 40:
         if is_file:
-            raise HTTPException(422, "I could not read enough text. Try a clearer photo, paste your notes, or try the sample notes.")
+            raise HTTPException(422, "I could not find enough text in that file. If it is a photo, try a clearer one. You can also paste your notes or try the sample notes.")
         raise HTTPException(400, "Please paste a few lines of notes or add a file. No notes with you? Tap Try with sample notes.")
     was_cut = is_file and len(notes) > MAX_NOTES
     if was_cut:

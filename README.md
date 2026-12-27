@@ -22,7 +22,7 @@ Many students know the answer in a viva but freeze when they have to say it in E
 1. **Add your notes.** Paste them, or upload a PDF, photo, Word, PowerPoint, Excel or text file.
 2. **Listen.** The examiner asks 6 spoken questions, one at a time.
 3. **Answer aloud** in your language mixed with English. You can also type.
-4. **See your marks.** Each needed point is marked right, missed or not sure, next to the line in your notes that proves it.
+4. **See your marks.** Each needed point is marked right, partly right, missed or not sure, next to the line in your notes that proves it.
 5. **Say it in English.** Hear a clear English version of your answer, then practise saying it.
 6. **Work on weak topics.** The report shows your two weakest topics and gives you a short extra round on them.
 
@@ -84,8 +84,19 @@ To change the 3D start page, edit `web/src/`, then run `npm install` and `npm ru
 python -m pytest tests/test_app.py
 ```
 
-These 92 tests use saved replies, so they need no key and cost nothing.
+These 101 tests use saved replies, so they need no key and cost nothing.
 The browser tests in `tests/e2e/` also need Playwright and a running copy of the app. Their results are in [QA_REPORT.md](QA_REPORT.md).
+
+## Tried by someone new
+
+On 27 December we gave the app to a person who had never seen it, on their own iPhone, and watched the recording. They answered two questions by voice and went from 3 out of 5 to 5 out of 5. They also showed us two problems that our own tests had missed:
+
+| What went wrong | What we changed |
+|---|---|
+| The question stayed silent for 8 seconds, because an iPhone blocks sound that starts by itself | The first tap now unlocks the voice |
+| A half right answer was told "You did not explain this correctly" | It now says "You said only part of this" |
+
+While testing as a first-time visitor, we also found that a silent recording was marked 0 out of 5. The app now asks you to record again. We have not yet checked the iPhone change on a real iPhone.
 
 ## Marking checks so far
 
