@@ -723,6 +723,21 @@ def test_silent_recording_is_not_marked(client, fake):
     assert len(fake.calls) == calls_before + 1  # transcribed, but never marked
 
 
+def test_one_stray_letter_from_silence_is_not_marked(client, fake):
+    """A silent recording on the live site came back as "ఆ." and was marked 0."""
+    session_id = start(client, fake).json()["session_id"]
+    calls_before = len(fake.calls)
+    fake.transcript = {"transcript": "ఆ."}
+    reply = answer(client, session_id)
+    assert reply.status_code == 400 and "could not hear" in reply.json()["detail"]
+    assert len(fake.calls) == calls_before + 1  # transcribed, but never marked
+
+
+def test_short_real_answers_still_count():
+    assert all(main.heard_words(text) for text in ("Q", "1.", "అవును", "no"))
+    assert not any(main.heard_words(text) for text in ("", " . ", "ఆ.", "अ"))
+
+
 def test_recording_that_sarvam_refuses_is_explained(client, fake):
     session_id = start(client, fake).json()["session_id"]
     fake.errors = {"/speech-to-text": [400]}

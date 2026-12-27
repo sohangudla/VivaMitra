@@ -502,7 +502,7 @@ def test_part2_6_errors(browser):
     mode["case"] = "down"
     page.click("#typedButton")
     page.wait_for_timeout(150)
-    assert "Could not reach the app" in page.locator("#status").inner_text()
+    assert "Could not reach VivaMitra" in page.locator("#status").inner_text()
     assert not page.locator("#typedButton").is_disabled()
 
     record_result("Part2.6b Errors: silent, empty, very long, server down, daily limit", "PASSED")

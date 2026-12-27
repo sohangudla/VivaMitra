@@ -95,6 +95,17 @@ def count_try(session):
     session["current"]["tries"] = tries + 1
 
 
+def heard_words(transcript):
+    """Return False if the recording had no real answer in it.
+
+    Saaras can turn silence into one lone letter, such as "ఆ." (seen on the live
+    site), and that used to be marked 0. English letters and digits still count,
+    because "Q" or "1" can be a real answer.
+    """
+    said = [character for character in transcript if character.isalnum()]
+    return len(said) > 1 or (len(said) == 1 and said[0].isascii())
+
+
 def read_answer(audio, text, session):
     """Return the student's words, from a recording or from the typing box."""
     if audio is None:
@@ -117,8 +128,8 @@ def read_answer(audio, text, session):
     transcript = sarvam_client.transcribe(
         recording, content_type, session["current"]["keyterms"], session["language"]
     )
-    if not any(character.isalnum() for character in transcript):
-        raise HTTPException(400, "I could not hear an answer, so it was not marked. Please record again.")
+    if not heard_words(transcript):
+        raise HTTPException(400, "I could not hear an answer, so it was not marked. Please record again, a little louder.")
     return transcript
 
 
@@ -208,7 +219,7 @@ def open_viva(notes, file, language, visitor):
     if len(notes) < 40:
         if is_file:
             raise HTTPException(422, "I could not read enough text. Try a clearer photo, paste your notes, or try the sample notes.")
-        raise HTTPException(400, "Please paste a few lines of notes, or choose a file.")
+        raise HTTPException(400, "Please paste a few lines of notes or add a file. No notes with you? Tap Try with sample notes.")
     was_cut = is_file and len(notes) > MAX_NOTES
     if was_cut:
         notes = notes[:MAX_NOTES]

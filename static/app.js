@@ -18,7 +18,7 @@ async function send(url, fields) {
   try {
     response = await fetch(url, { method: "POST", body: form });
   } catch {
-    throw new Error("Could not reach the app. Is the server running?");
+    throw new Error("Could not reach VivaMitra. Check your internet, then try again.");
   }
   const data = await response.json().catch(() => ({}));
   el("demoBox").hidden = !data.demo; // only sent when a daily limit is reached
@@ -170,6 +170,7 @@ async function start(url, fields, message) {
     await changeScreen(() => openViva(data));
   } catch (error) {
     el("status").textContent = error.message;
+    el("status").scrollIntoView({ block: "nearest" }); // on a phone it can be off the screen
     allowStart();
   }
 }
@@ -321,7 +322,7 @@ async function record(whenDone, whenBlocked) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch {
-    el("status").textContent = "I cannot use the microphone. Allow it in the browser's address bar, then try again.";
+    el("status").textContent = "I cannot use the microphone. Allow it in the browser's address bar, then try again. If you opened this link inside another app, open it in Chrome or Safari.";
     return whenBlocked();
   }
 
