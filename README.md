@@ -7,9 +7,9 @@ It asks questions from your own notes, listens to your answer in your language m
 
 **[Try it live: vivamitra.onrender.com](https://vivamitra.onrender.com)** (after a quiet spell, the first visit can take about a minute)
 
-[![Watch the demo](docs/demo-poster.jpg)](docs/demo.mp4)
+[![Watch the demo](docs/demo-poster.jpg)](https://cdn.jsdelivr.net/gh/sohangudla/VivaMitra@a3a6e79/docs/demo.mp4)
 
-**[Watch the demo video](docs/demo.mp4)** (1 min 48 s, the real app)
+**[Watch the demo video](https://cdn.jsdelivr.net/gh/sohangudla/VivaMitra@a3a6e79/docs/demo.mp4)** (1 min 48 s, the real app)
 
 Built for the Sarvam Year-End Hackathon 2026. Track: **Learn a New Skill**.
 
@@ -85,7 +85,7 @@ python -m pytest tests/test_app.py
 ```
 
 These 101 tests use saved replies, so they need no key and cost nothing.
-The 9 browser tests need Playwright and Microsoft Edge or Chromium. Start the app on port 8020, then run them in a second window:
+The 9 browser tests need Playwright and Microsoft Edge. Start the app on port 8020, then run them in a second window:
 
 ```
 python -m uvicorn main:app --port 8020
