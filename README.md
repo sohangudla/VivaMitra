@@ -85,7 +85,14 @@ python -m pytest tests/test_app.py
 ```
 
 These 101 tests use saved replies, so they need no key and cost nothing.
-The browser tests in `tests/e2e/` also need Playwright and a running copy of the app. Their results are in [QA_REPORT.md](QA_REPORT.md).
+The 9 browser tests need Playwright and Microsoft Edge or Chromium. Start the app on port 8020, then run them in a second window:
+
+```
+python -m uvicorn main:app --port 8020
+python tests/e2e/test_e2e_playwright.py
+```
+
+They use made-up replies, so they cost nothing either. All results are in [QA_REPORT.md](QA_REPORT.md).
 
 ## Tried by someone new
 

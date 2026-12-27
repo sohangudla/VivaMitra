@@ -1,5 +1,26 @@
 # VivaMitra QA Report
 
+## Update, 27 December 2026
+
+The first report, from 25 December, is kept below as it was. Since then:
+
+| Check | Result |
+|---|---|
+| App tests (`python -m pytest tests/test_app.py`) | 101 passed |
+| Browser tests (`tests/e2e/`), with a pretend microphone | All 9 ran to the end without an error |
+| Full 6-question viva on the live site, from an uploaded Verilog file | Worked from upload to report. Every proof line was highlighted, and wrong answers got no credit |
+| Spoken Telugu and English answer on the live site | Heard correctly and marked in about 4 seconds |
+| Bug 1, button contrast | Fixed. The lightest blue is now 4.9:1 |
+| Bug 2, a right answer marked "not sure" | Partly fixed. The page now says which point it was not sure about and lets you answer again. It can still happen |
+| Bug 3, clicking the hidden language button by script | Not changed. It does not affect people |
+| Bug 4, empty file message | Fixed. The message no longer assumes the file is a photo |
+
+The contrast check in the browser tests still reports the dark section of the start page. We looked at it by eye, and the text is light on a dark 3D drawing that the check cannot see.
+
+Not tested yet: the new iPhone voice fix on a real iPhone.
+
+## First report, 25 December 2026
+
 - **Date:** 2026-12-25
 - **Scope tested:** `main.py`, `examiner.py`, `limits.py`, `sarvam_client.py`, `notes_file.py`, `static/index.html`, `static/app.js`, `static/motion.js`, `static/style.css`, and `tests/test_app.py`.
 - **Isolated test server:** Port `8020` (`VIVAS_PER_VISITOR="30"`); port `8000` was left untouched and the port `8020` server was stopped after testing.
