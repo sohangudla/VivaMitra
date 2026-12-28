@@ -120,7 +120,17 @@ An answer that leaves out part of a point now gets half marks for it. We added t
 - On 46 answers we wrote and labelled ourselves, 43 were marked as expected. Before the change it was 35. No wrong answer got credit. We used these same answers to choose the change, so new answers may do worse.
 - An earlier test of the old marking, on 83 points in all 7 languages, marked 81 as expected.
 
-These were made-up answers, not real students. The next test has 20 new answers marked by hand first: fill in `accuracy/marking_sheet.csv`, then run `python accuracy_test.py`.
+On 28 December we ran a third check on 20 new answers, in English and in Telugu mixed with English. Each one was marked before the app saw it.
+
+| Result | Answers |
+|---|---|
+| Same mark as the checker | 13 of 20 |
+| Within 1 mark | 18 of 20 |
+| Proof was the expected line of the notes | 20 of 20 |
+
+The two misses were both answers that gave only one of two points. One got 5 where the checker gave 3, and the other got 1 where the checker gave 3.
+
+**The checker was an AI (Claude), not a teacher.** The same AI helped build this app, so this is not an independent test. All the answers in these checks were made up, not from real students. You can see every mark in [accuracy/results.csv](accuracy/results.csv), or put your own marks in `accuracy/marking_sheet.csv` and run `python accuracy_test.py`.
 
 ## Known limits
 
@@ -144,7 +154,7 @@ These were made-up answers, not real students. The next test has 20 new answers 
 | `render.yaml` | How to run it online on Render |
 | `static/` | The page |
 | `web/` | The 3D start page (Three.js, GSAP, Lenis and shaders). It is already built into `static/story.js` |
-| `accuracy_test.py` | Compares the app's marks with marks given by hand |
+| `accuracy_test.py` | Compares the app's marks with a checker's marks on 20 answers |
 | `tests/` | Automatic tests |
 
 ## Built with AI help
