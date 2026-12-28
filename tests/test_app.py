@@ -123,6 +123,8 @@ class FakeSarvam:
                 }})
             if "fact" in kwargs["json"]["state"]:
                 return FakeResponse(200, self.line)
+            if "left_out" in kwargs["json"]["questions"]["0"]["criteria"]:
+                return FakeResponse(200, {"answers": {"0": {"probabilities": {"said": 1, "left_out": 0, "not_asked": 0}}}})
             return FakeResponse(200, self.prism.pop(0))
         if url.endswith("/text-to-speech"):
             return FakeResponse(200, self.speech)
@@ -519,6 +521,40 @@ def test_full_answer_gets_nothing_added(fake):
     fake.will_mark(0.9, 0.9)
     result = mark()
     assert result["interview_answer"] and result["added_point"] == ""
+
+
+def test_tip_for_a_left_out_word_keeps_full_marks(monkeypatch):
+    line = "- The period is clock-to-Q delay + maximum logic delay + setup time."
+    asked = []
+
+    def fake_decide(chance):
+        def decide(state, questions):
+            asked.append(questions)
+            return [{"said": 1 - chance, "left_out": chance, "not_asked": 0}]
+        return decide
+
+    def tip(answer="logic delay", question="What is in the period?", points=("logic delay",)):
+        return examiner.find_left_out_word(question, points, line, answer)
+
+    monkeypatch.setattr(sarvam_client, "decide", fake_decide(0.9))
+    assert tip() == "maximum"
+    monkeypatch.setattr(sarvam_client, "decide", fake_decide(0.6))
+    assert tip("అత్యధిక logic delay") == ""  # said it in Telugu
+    asked.clear()
+    assert tip("the Maximum logic delay") == ""  # said it in English
+    assert tip(question="What is the maximum logic delay part of?") == ""
+    assert tip(points=("setup time",)) == ""  # the question was about another part
+    assert asked == []  # none of these three needed a call
+
+    def broken(state, questions):
+        raise sarvam_client.SarvamError("Sarvam is busy")
+    monkeypatch.setattr(sarvam_client, "decide", broken)
+    assert tip() == ""  # a failed tip never loses the mark
+
+
+def test_no_tip_when_marks_were_lost(fake):
+    fake.will_mark(0.9, 0.1)
+    assert mark()["left_out_word"] == ""
 
 
 def test_made_up_number_is_not_taught(fake):

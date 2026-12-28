@@ -129,6 +129,7 @@ def install_standard_api_mocks(page, state):
                 "spoken_feedback": f"{score} out of 5. Check hold window.",
                 "interview_answer": "Hold time is the minimum time data must remain stable.",
                 "added_point": "Hold time is the minimum time data must stay stable after the active clock edge." if score < 5 else "",
+                "left_out_word": "minimum" if q == 2 else "",
                 "feedback_audio": FAKE_WAV,
                 "last_question": q >= 6,
             }
@@ -322,6 +323,10 @@ def test_part2_3_and_4_full_viva_and_practice(browser):
         assert mark_count == 1, f"Expected 1 highlighted <mark> in notes panel, got {mark_count}"
         assert "minimum time data must stay stable" in page.locator("#notesText mark").inner_text()
         assert page.locator("#notesBox").evaluate("e => e.open") is True
+
+        assert page.locator("#tipBox").is_visible() == (q == 2)
+        if q == 2:
+            assert "minimum" in page.locator("#tipBox").inner_text()
 
         if q == 1:
             # Hear it

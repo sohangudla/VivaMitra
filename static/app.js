@@ -451,6 +451,8 @@ function showMark(data) {
     el(name + "Box").hidden = !points.length;
   }
   el("evidence").textContent = data.evidence_quote ? clean(data.evidence_quote) : "No supporting line found";
+  el("tipWord").textContent = data.left_out_word;
+  el("tipBox").hidden = !data.left_out_word;
 
   el("english").textContent = data.interview_answer;
   el("addedText").textContent = data.added_point;

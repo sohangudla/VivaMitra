@@ -148,6 +148,18 @@ TEXT_SCHEMA = {
 LINE_CHECK = "Which line from the notes states this fact most directly?"
 NO_LINE = "none"
 
+# A full-marks answer can still leave out one of these small but important words.
+KEY_WORDS = ("maximum", "minimum")
+WORD_LEFT_OUT = 0.75  # how sure Prism must be before we show the tip
+WORD_CHECK = """The notes say: "{line}"
+Look at the word "{word}" in that line. Did student_answer say it or clearly mean the same?
+The answer may mix an Indian language and English."""
+WORD_CHOICES = {
+    "said": "The answer says this word, or says the same meaning in any language",
+    "left_out": "The answer talks about the same thing but leaves this detail out",
+    "not_asked": "The question is not about this part of the line",
+}
+
 
 # ---- Small checks ----
 
@@ -422,6 +434,30 @@ def find_supporting_line(notes, point):
     return None if best == NO_LINE else choices[best]
 
 
+def find_left_out_word(question, right_points, line, answer):
+    """Return a key word from the notes line that a full-marks answer left out, or "".
+
+    This is only a tip for the student. It never changes the mark.
+    """
+    words = re.findall(r"\w+", (line or "").lower())
+    points = re.findall(r"\w+", " ".join(right_points).lower())
+    for word, next_word in zip(words, words[1:]):
+        # The next word shows if the question was about this part of the line.
+        if word not in KEY_WORDS or next_word not in points:
+            continue
+        if word in (question + " " + answer).lower():
+            continue
+        try:
+            chances = sarvam_client.decide(
+                {"question": question, "student_answer": answer},
+                [{"instructions": WORD_CHECK.format(line=line, word=word), "criteria": WORD_CHOICES}],
+            )[0]
+        except SarvamError:
+            return ""  # the mark is ready, so do not lose it over a tip
+        return word if chances["left_out"] >= WORD_LEFT_OUT else ""
+    return ""
+
+
 def write_text(prompt, user):
     """Ask sarvam-105b for one short text. Returns None if it is unusable."""
     for _ in range(2):  # try once, then retry once
@@ -488,6 +524,7 @@ def mark_answer(notes, question, needed_points, answer, language):
         english = pool.submit(copy_context().run, write_english, question, right)
         line, english = line.result(), english.result()
 
+    left_out = "" if not_right else find_left_out_word(question, right, line, answer)
     score = work_out_score(results)
     return {
         "score": score,
@@ -498,6 +535,7 @@ def mark_answer(notes, question, needed_points, answer, language):
         "evidence_quote": line,
         "spoken_feedback": shorten(f"{score} out of 5. {make_remark(answer, not_right, points('partly'), language)}"),
         "interview_answer": english,
+        "left_out_word": left_out,
         # The added part is the real line from the notes, without its bullet.
         "added_point": shorten((line or not_right[0]).lstrip("-*• ")) if not_right else "",
     }

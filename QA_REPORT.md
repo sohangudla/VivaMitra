@@ -6,7 +6,7 @@ The first report, from 25 December, is kept below as it was. Since then:
 
 | Check | Result |
 |---|---|
-| App tests (`python -m pytest tests/test_app.py`) | 101 passed |
+| App tests (`python -m pytest tests/test_app.py`) | 101 passed. On 28 December, with the left-out word tip added, 103 passed |
 | Browser tests (`tests/e2e/`), with a pretend microphone | All 9 ran to the end without an error |
 | Full 6-question viva on the live site, from an uploaded Verilog file | Worked from upload to report. Every proof line was highlighted, and wrong answers got no credit |
 | Spoken Telugu and English answer on the live site | Heard correctly and marked in about 4 seconds |
