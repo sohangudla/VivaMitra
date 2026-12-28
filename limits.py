@@ -12,8 +12,8 @@ from datetime import datetime, timedelta, timezone
 
 INDIA = timezone(timedelta(hours=5, minutes=30))
 DEFAULTS = {
-    "VIVAS_PER_VISITOR": 3,
-    "VIVAS_PER_DAY": 40,
+    "VIVAS_PER_VISITOR": 10,
+    "VIVAS_PER_DAY": 100,
     "PAGES_PER_VISITOR": 20,
     "PAGES_PER_DAY": 100,
     "RUPEES_PER_DAY": 100,

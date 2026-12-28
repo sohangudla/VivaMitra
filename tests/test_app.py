@@ -685,7 +685,7 @@ def sample_viva(client):
 def test_each_visitor_has_a_limit(client, monkeypatch):
     monkeypatch.setenv("DEMO_VIDEO_URL", "https://example.com/demo")
     client.get("/")  # gives this browser its cookie
-    assert [sample_viva(client).status_code for _ in range(4)] == [200, 200, 200, 429]
+    assert [sample_viva(client).status_code for _ in range(11)] == [200] * 10 + [429]
     assert sample_viva(client).json()["demo"] == "https://example.com/demo"
     friend = TestClient(main.app)  # same address, but another browser
     friend.get("/")

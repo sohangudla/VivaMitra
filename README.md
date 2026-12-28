@@ -124,7 +124,7 @@ These were made-up answers, not real students. The next test has 20 new answers 
 - Speech recognition sometimes adds a technical word that was not said.
 - Telugu or other languages typed in English letters are sometimes marked "not sure".
 - Everything is kept in memory: no accounts, no database, and a restart ends all vivas. The free host can restart at any time, and it sleeps after 15 quiet minutes.
-- Each visitor gets 3 vivas a day, to protect the credits. Change this with `VIVAS_PER_VISITOR`. The whole app stops for the day after about Rs 100 of credits (`RUPEES_PER_DAY`).
+- Each visitor can start 10 vivas a day, to protect the credits. Change this with `VIVAS_PER_VISITOR`. The whole app stops for the day after about Rs 100 of credits (`RUPEES_PER_DAY`).
 
 ## The code
 
