@@ -4,6 +4,7 @@ Text and Excel files are read here for free. Everything else goes to Sarvam
 Document AI, which reads documents, slides, scans and photos.
 """
 import io
+import re
 import zipfile
 
 from openpyxl import load_workbook
@@ -62,10 +63,58 @@ def read_notes(name, content, visitor):
         return read_excel(content)
     if kind in SARVAM_TYPES:
         with limits.use("pages", visitor, pages):
-            text, real_pages = sarvam_client.parse_document("notes." + kind, content, SARVAM_TYPES[kind])
+            text, real_pages = read_document(kind, content)
         limits.count_more("pages", visitor, real_pages - pages)
         return text
     return read_text(content)
+
+
+def read_document(kind, content):
+    """Read a document with Sarvam. Returns its text and how many pages it had.
+
+    English notes read best with Sarvam's English setting, but that setting
+    spoils notes in Indian languages. So those are read again without it.
+    """
+    english = not (kind == "pdf" and is_indian(pdf_text(content)))
+    text, pages = sarvam_client.parse_document("notes." + kind, content, SARVAM_TYPES[kind], english)
+    if english and is_indian(text):
+        english = False
+        text, pages = sarvam_client.parse_document("notes." + kind, content, SARVAM_TYPES[kind], english)
+    return (text if english else join_lines(text)), pages
+
+
+def is_indian(text):
+    """True if the text is really in an Indian language, not just one word of it."""
+    return len(re.findall(r"[\u0900-\u0d7f]", text)) > 20
+
+
+def pdf_text(content):
+    """Return the text stored inside a PDF. A scanned PDF has none."""
+    try:
+        return " ".join(page.extract_text() for page in PdfReader(io.BytesIO(content)).pages)
+    except Exception:  # we only want a hint here, so any problem means "no text"
+        return ""
+
+
+def join_lines(text):
+    """Put sentences back together that were cut at the edge of the page.
+
+    A line goes on if it is long, does not end a sentence, and the next line
+    does not start a heading, a list item or a table.
+    """
+    lines = text.split("\n")
+    longest = max(len(line) for line in lines)
+    joined = [lines[0]]
+    last = lines[0]
+    for line in lines[1:]:
+        goes_on = len(last) > longest * 0.5 and not re.search(r"[.?!:;।|>]\s*$", last)
+        new_part = not line.strip() or re.match(r"\s*([#|<*•-]|\d+[.)])", line)
+        if goes_on and not new_part:
+            joined[-1] += " " + line.strip()
+        else:
+            joined.append(line)
+        last = line
+    return "\n".join(joined)
 
 
 def find_kind(name, content):

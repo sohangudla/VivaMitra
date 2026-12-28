@@ -4,6 +4,7 @@ chat()           -> sarvam-105b writes text (we ask for JSON)
 decide()         -> Sarvam Prism picks between fixed choices, with a probability
 speak()          -> Bulbul turns text into speech
 transcribe()     -> Saaras turns speech into text
+translate()      -> Mayura turns an English question into the student's mixed language
 parse_document() -> Document AI turns a document or photo into text
 """
 import base64
@@ -38,6 +39,7 @@ PRISM_PRICE = 4 / 1_000_000  # each token we send
 SPEECH_PRICE = 2 / 1_000  # each character spoken
 LISTEN_PRICE = 0.49 * 28 / 60  # one answer, counted as the full 28 seconds
 PAGE_PRICE = 0.50
+TRANSLATE_PRICE = 2 / 1_000  # each character
 
 PARSE_WAIT = 240  # seconds to wait for a document to be read
 
@@ -199,17 +201,39 @@ def transcribe(audio, content_type, keyterms, language):
     return (reply.get("transcript") or "").strip()
 
 
-def parse_document(file_name, content, content_type):
+def translate(text, language):
+    """Return English text in the student's language, keeping the technical words in English."""
+    reply = _call(
+        "POST",
+        "/translate",
+        json={
+            "input": text,
+            "source_language_code": "en-IN",
+            "target_language_code": language,
+            "model": "mayura:v1",
+            "mode": "code-mixed",
+        },
+    )
+    limits.spend(len(text) * TRANSLATE_PRICE)
+    return reply["translated_text"].strip()
+
+
+def parse_document(file_name, content, content_type, english=True):
     """Return the text of a document or photo as Markdown, and how many pages it had.
+
+    english=False leaves the language out, and then Sarvam reads Indian languages.
 
     Reading a document is a job: send it, keep asking until it is finished,
     then download a ZIP file that has the text inside.
     """
+    form = {"output_format": "md", "content_type": "mixed"}
+    if english:
+        form["language"] = "en-IN"
     job = _call(
         "POST",
         "/doc-ai/v1/job/parse",
         refused=UNREADABLE,
-        data={"language": "en-IN", "output_format": "md", "content_type": "mixed"},
+        data=form,
         files={"file": (file_name, content, content_type)},
     )
     job_path = f"/doc-ai/v1/job/{job['job_id']}"

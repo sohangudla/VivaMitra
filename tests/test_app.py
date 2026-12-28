@@ -130,6 +130,8 @@ class FakeSarvam:
             return FakeResponse(200, self.speech)
         if url.endswith("/speech-to-text"):
             return FakeResponse(200, self.transcript)
+        if url.endswith("/translate"):
+            return FakeResponse(200, {"translated_text": "Hold time అంటే ఏమిటి?"})
         if url.endswith("/job/parse"):
             return FakeResponse(201, {"job_id": "job1", "status": "pending"})
         if url.endswith("/job1/status"):
@@ -684,6 +686,50 @@ def test_a_blank_topic_name_is_not_shown(fake):
 def test_four_blank_questions_do_not_stop_the_viva(fake):
     fake.chat += [question_reply("...")] * 4 + [question_reply()]
     assert examiner.make_question(NOTES, [NOTES])["question"]
+
+
+MALAYALAM = "സസ്യങ്ങൾ സൂര്യപ്രകാശം ഉപയോഗിച്ച്\nആഹാരം നിർമ്മിക്കുന്ന പ്രക്രിയയാണ്\nപ്രകാശസംശ്ലേഷണം.\n\nഇത് ഇലകളിലെ ഹരിതകത്തിൽ നടക്കുന്നത്."
+
+
+def test_indian_language_notes_are_read_again_and_joined(fake):
+    fake.job_statuses = ["completed", "completed"]
+    fake.document = MALAYALAM
+    text = notes_file.read_notes("photo.png", b"\x89PNG photo", "me")
+    settings = [kwargs["data"].get("language") for url, kwargs in fake.calls if url.endswith("/job/parse")]
+    assert settings == ["en-IN", None]
+    first, second = [line for line in text.split("\n") if line]
+    assert first.startswith("സസ്യങ്ങൾ") and first.endswith("പ്രകാശസംശ്ലേഷണം.")
+    assert second.startswith("ഇത്")
+
+
+def test_english_notes_are_read_once_and_not_changed(fake):
+    fake.job_statuses = ["completed"]
+    assert notes_file.read_notes("notes.pdf", small_pdf(), "me") == NOTES
+
+
+def test_lists_and_tables_are_not_joined():
+    text = "- one long list item here\n- two long list items here\n1. a numbered line here\n| a | table row is here |\n| b | table row is here |"
+    assert notes_file.join_lines(text) == text
+
+
+def test_question_in_the_students_language(client, fake):
+    session_id = start(client, fake).json()["session_id"]
+    replies = [client.post("/api/translate-question", data={"session_id": session_id}).json() for _ in range(2)]
+    assert replies[0]["text"] == "Hold time అంటే ఏమిటి?" and replies[0]["audio"]
+    assert replies[0] == replies[1] and len(fake.sent_to("/translate")) == 1  # paid for once
+    assert fake.sent_to("/translate")[0]["target_language_code"] == "te-IN"
+
+
+def test_english_answer_never_gets_a_malayalam_line(monkeypatch, fake):
+    fake.will_mark(0.9, 0.1)
+    monkeypatch.setattr(examiner, "find_supporting_line", lambda notes, point: "ഇത് ഇലകളിൽ നടക്കുന്നത്.")
+    result = mark()
+    assert result["added_point"] == "b" and result["evidence_quote"].startswith("ഇത്")
+
+
+def test_questions_use_new_lines_first(fake):
+    fake.chat = [question_reply()]
+    assert examiner.make_question(NOTES, ["old line", HOLD_LINE], used_lines=["old line"])["line"] == HOLD_LINE
 
 
 # ---- Daily limits ----

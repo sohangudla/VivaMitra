@@ -66,6 +66,7 @@ It must be answerable fully from the notes.
 - If the question needs a calculation, include every value it needs.
 
 Also list needed_points: the 1 to 4 facts a complete answer must contain.
+- Write them in English, even if the notes are in another language.
 - Include only what the question directly asks for, nothing extra.
 - If the question asks for a number, the only needed point is that number with
   its unit. Do not ask for the formula or the working.
@@ -228,7 +229,7 @@ def same_question(first, second):
 
 def fact_lines(notes):
     """Split the notes into lines or sentences, without headings and short bits."""
-    lines = [line.strip() for line in re.split(r"\n|(?<=[.?!])\s+", notes)]
+    lines = [line.strip() for line in re.split(r"\n|(?<=[.?!।])\s+", notes)]
     return [line for line in lines if len(line.split()) >= 5 and not line.startswith("#")]
 
 
@@ -341,8 +342,10 @@ def notes_agree(notes, question, needed_points):
     return all(chances["disagree"] < 0.5 for chances in replies)
 
 
-def make_question(notes, focus_lines, action="new_topic", missed=(), asked=()):
+def make_question(notes, focus_lines, action="new_topic", missed=(), asked=(), used_lines=()):
     """Return a question with its needed points and keyterms."""
+    # Ask about lines we have not used yet, so the questions spread over the notes.
+    focus_lines = [line for line in focus_lines if line not in used_lines] or focus_lines
     # A follow-up is about one missed point, so there is only one right answer.
     missed_point = random.choice(missed) if missed else ""
     already = "\n".join("- " + question for question in asked) or "none"
@@ -376,6 +379,7 @@ def make_question(notes, focus_lines, action="new_topic", missed=(), asked=()):
             "question": question.strip(),
             "needed_points": needed,
             "keyterms": clean_keyterms(keyterms, notes),
+            "line": focus,
         }
         if asks_for_some(question) or any(same_question(question, old) for old in asked):
             fallback = result
@@ -526,6 +530,9 @@ def mark_answer(notes, question, needed_points, answer, language):
         english = pool.submit(copy_context().run, write_english, question, right)
         line, english = line.result(), english.result()
 
+    # Notes in an Indian language: their line would not fit in the English answer.
+    in_english = line and not sarvam_client.has_indian_letters(line)
+    added = line.lstrip("-*• ") if in_english else ". ".join(not_right)
     left_out = "" if not_right else find_left_out_word(question, right, line, answer)
     score = work_out_score(results)
     return {
@@ -539,5 +546,5 @@ def mark_answer(notes, question, needed_points, answer, language):
         "interview_answer": english,
         "left_out_word": left_out,
         # The added part is the real line from the notes, without its bullet.
-        "added_point": shorten((line or not_right[0]).lstrip("-*• ")) if not_right else "",
+        "added_point": shorten(added) if not_right else "",
     }

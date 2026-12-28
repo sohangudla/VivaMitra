@@ -142,6 +142,7 @@ def ask_next(notes, topics, history, asked_before):
         action,
         missed=history[-1]["missed_points"] if action == "followup" else (),
         asked=asked_before + [turn["question"] for turn in history],
+        used_lines=[turn.get("line") for turn in history],
     )
     return {**question, "topic": topic, "action": action, "mark": None}
 
@@ -287,6 +288,7 @@ def next_question(session_id: str = Form(...)):
         "topic": current["topic"],
         "action": current["action"],
         "question": current["question"],
+        "line": current.get("line"),
         "score": current["mark"]["score"],
         "missed_points": [
             point for kind in ("missed_points", "partly_points", "unsure_points") for point in current["mark"][kind]
@@ -302,6 +304,17 @@ def next_question(session_id: str = Form(...)):
     new_question = ask_next(session["notes"], session["topics"], history, session["asked_before"])
     session["history"], session["current"] = history, new_question
     return {"done": False, **question_for_page(session)}
+
+
+@app.post("/api/translate-question")
+def translate_question(session_id: str = Form(...)):
+    """Say the question in the student's language. Only made when they ask for it."""
+    session = get_session(session_id)
+    current = session["current"]
+    if "translated" not in current:
+        text = sarvam_client.translate(current["question"], session["language"])
+        current["translated"] = {"text": text, "audio": speak_or_none(text, session["language"])}
+    return current["translated"]
 
 
 @app.post("/api/say-english")

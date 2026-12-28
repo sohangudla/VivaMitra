@@ -166,6 +166,9 @@ def install_standard_api_mocks(page, state):
             }
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
+        if path == "/api/translate-question":
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"text": "Hold time అంటే ఏమిటి?", "audio": FAKE_WAV}))
+
         if path == "/api/say-english":
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"audio": FAKE_WAV}))
 
@@ -312,6 +315,12 @@ def test_part2_3_and_4_full_viva_and_practice(browser):
 
     for q in range(1, 7):
         assert f"Question {q} of 6" in page.locator("#progress").inner_text()
+        assert page.locator("#translated").is_hidden()
+        if q == 1:
+            assert page.locator("#translateButton").inner_text() == "Hear it in Telugu"
+            page.click("#translateButton")
+            page.wait_for_selector("#translated:visible")
+            assert "అంటే" in page.locator("#translated").inner_text()
         # Use typed answer for speed, and verify recording/practice on Q1
         page.locator("#typeBox summary").click() if not page.locator("#typeBox").get_attribute("open") is not None else None
         page.fill("#typed", f"Setup and hold answer {q}")
@@ -381,8 +390,13 @@ def test_part2_3_and_4_full_viva_and_practice(browser):
     assert len(dialogs) == 1
     assert not page.locator("#viva").is_hidden()
 
+    # The VivaMitra name goes home, but asks first during a viva
+    page.once("dialog", on_dialog_dismiss)
+    page.click("#home")
+    assert len(dialogs) == 2 and page.locator("#viva").is_visible()
+
     page.once("dialog", lambda d: d.accept())
-    page.click("#newButton")
+    page.click("#home")
     page.wait_for_selector("#startBox:not([hidden])")
     assert not errors, f"JS errors: {errors}"
 

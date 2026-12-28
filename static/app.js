@@ -41,9 +41,9 @@ function allow(...names) {
   }
 }
 const allowStart = () => allow("startButton", "sampleButton", "removeButton", "weakButton", "newButton", "shareButton");
-const allowAnswer = () => allow("newButton", "replayQuestion", "recordButton", "typedButton");
+const allowAnswer = () => allow("newButton", "replayQuestion", "translateButton", "recordButton", "typedButton");
 function allowAfterMark() {
-  allow("newButton", "replayQuestion", "recordButton", "typedButton", "replayFeedback", "nextButton", "hearButton", "practiseButton");
+  allow("newButton", "replayQuestion", "translateButton", "recordButton", "typedButton", "replayFeedback", "nextButton", "hearButton", "practiseButton");
 }
 
 // Show one screen, and bring the message line with it.
@@ -195,8 +195,10 @@ el("sampleButton").onclick = () => start("/api/sample", { language: chosen().val
 el("weakButton").onclick = () =>
   start("/api/practise-weak", { session_id: sessionId }, "Preparing your practice...");
 
+const mayLeave = () => el("viva").hidden || confirm("Leave this viva? You will not get a report for it.");
+el("home").onclick = (event) => { if (!mayLeave()) event.preventDefault(); };
 el("newButton").onclick = () => {
-  if (!el("viva").hidden && !confirm("Leave this viva? You will not get a report for it.")) return;
+  if (!mayLeave()) return;
   silence();
   el("status").textContent = "";
   changeScreen(() => {
@@ -247,11 +249,32 @@ function showQuestion(data) {
   showRecorder("Record your answer", `Speak in ${chosen().dataset.name}, English or both. Up to 28 seconds.`);
   showNotes(null);
   el("replayQuestion").hidden = !data.audio;
+  el("translated").hidden = true;
+  el("translateButton").textContent = `Hear it in ${chosen().dataset.name}`;
   if (data.audio) play(el("questionAudio"), data.audio);
   el("status").textContent = data.audio ? "" : "The voice is not available, so please read the question.";
   allowAnswer();
   el("question").focus({ preventScroll: true });
 }
+
+// The question in the student's own language. The server keeps it, so pressing again is free.
+el("translateButton").onclick = async () => {
+  const goBack = el("resultBox").hidden ? allowAnswer : allowAfterMark;
+  allow();
+  silence();
+  el("status").textContent = `Putting the question in ${chosen().dataset.name}...`;
+  try {
+    const data = await send("/api/translate-question", { session_id: sessionId });
+    el("translated").textContent = data.text;
+    el("translated").lang = chosen().value;
+    el("translated").hidden = false;
+    el("status").textContent = "";
+    if (data.audio) play(el("questionAudio"), data.audio);
+  } catch (error) {
+    el("status").textContent = error.message;
+  }
+  goBack();
+};
 
 el("nextButton").onclick = async () => {
   allow();

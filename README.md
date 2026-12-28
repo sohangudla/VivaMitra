@@ -43,6 +43,7 @@ Telugu, Hindi, Tamil, Kannada, Malayalam, Marathi and Bengali, each mixed with E
 | **Sarvam 105B** | Finds the topics, writes the questions and the English answer |
 | **Sarvam Prism** | Decides whether each point was said correctly, and picks the line that proves it |
 | **Bulbul v4 Flash** | Speaks as the examiner |
+| **Mayura** | Puts the question in your own language when you tap "Hear it in Telugu" (or your language) |
 | **Document AI** | Reads PDFs, photos, Word files and slides |
 
 ```mermaid
@@ -85,7 +86,7 @@ To change the 3D start page, edit `web/src/`, then run `npm install` and `npm ru
 python -m pytest tests/test_app.py
 ```
 
-These 105 tests use saved replies, so they need no key and cost nothing.
+These 111 tests use saved replies, so they need no key and cost nothing.
 The 9 browser tests need Playwright and Microsoft Edge. Start the app on port 8020, then run them in a second window:
 
 ```
@@ -110,6 +111,8 @@ On 28 December another builder in the hackathon tried it in Telugu and English. 
 
 A second builder tried it the same day with their own PDF and pasted notes. The limit of 3 vivas a day stopped them too early, so it is now 10. "Next question" also failed once, so the app now tries more times before giving up.
 
+They also found that Malayalam notes did not stay in Malayalam. We were reading every file with the English setting. Now notes in an Indian language are read again without it, and the proof line comes from the original notes. You can also hear each question in your own language, questions use new lines of the notes first, and the VivaMitra name takes you home.
+
 ## Marking checks so far
 
 An answer that leaves out part of a point now gets half marks for it. We added this after finding that such answers sometimes got full marks.
@@ -124,6 +127,7 @@ These were made-up answers, not real students. The next test has 20 new answers 
 - Marks come from AI and can be wrong. The proof line is there so you can check.
 - Part of an answer can still be judged too kindly or too strictly, above all when one point holds several facts.
 - Speech recognition sometimes adds a technical word that was not said.
+- Questions and marked points are in English, even when the notes are in an Indian language. For long notes like that (over 100 lines), the app may not find the right proof line.
 - Telugu or other languages typed in English letters are sometimes marked "not sure".
 - Everything is kept in memory: no accounts, no database, and a restart ends all vivas. The free host can restart at any time, and it sleeps after 15 quiet minutes.
 - Each visitor can start 10 vivas a day, to protect the credits. Change this with `VIVAS_PER_VISITOR`. The whole app stops for the day after about Rs 100 of credits (`RUPEES_PER_DAY`).

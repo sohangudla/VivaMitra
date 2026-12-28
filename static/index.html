@@ -13,7 +13,7 @@
 <body>
   <canvas id="scene" aria-hidden="true" hidden></canvas>
   <header>
-    <h1>VivaMitra</h1>
+    <h1><a id="home" href="/">VivaMitra</a></h1>
     <nav id="nav"><a href="#drop">Start</a><a href="#how">How it works</a></nav>
     <button id="newButton" hidden>New viva</button>
   </header>
@@ -90,7 +90,11 @@
         <div class="ask">
           <p id="progress" class="soft"></p>
           <p id="question" class="title" tabindex="-1"></p>
-          <button id="replayQuestion">Hear the question</button>
+          <p id="translated" hidden></p>
+          <div class="buttons">
+            <button id="replayQuestion">Hear the question</button>
+            <button id="translateButton"></button>
+          </div>
           <audio id="questionAudio"></audio>
           <div class="recorder">
             <button id="recordButton" class="round" aria-label="Record answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1a7 7 0 0 0 6-6.9h-2Z"/></svg></button>
