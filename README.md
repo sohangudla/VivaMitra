@@ -85,7 +85,7 @@ To change the 3D start page, edit `web/src/`, then run `npm install` and `npm ru
 python -m pytest tests/test_app.py
 ```
 
-These 103 tests use saved replies, so they need no key and cost nothing.
+These 105 tests use saved replies, so they need no key and cost nothing.
 The 9 browser tests need Playwright and Microsoft Edge. Start the app on port 8020, then run them in a second window:
 
 ```
@@ -107,6 +107,8 @@ On 27 December we gave the app to a person who had never seen it, on their own i
 While testing as a first-time visitor, we also found that a silent recording was marked 0 out of 5. The app now asks you to record again. We have not yet checked the iPhone change on a real iPhone.
 
 On 28 December another builder in the hackathon tried it in Telugu and English. They liked the proof line and the English answer. They also noticed that an answer without the word "maximum" still got full marks. The mark was fair, but the student should know. So after a full-marks answer, the app now points out if "maximum" or "minimum" was left out. This tip never changes the mark, and it only looks for those two words.
+
+A second builder tried it the same day with their own PDF and pasted notes. The limit of 3 vivas a day stopped them too early, so it is now 10. "Next question" also failed once, so the app now tries more times before giving up.
 
 ## Marking checks so far
 

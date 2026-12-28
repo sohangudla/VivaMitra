@@ -14,5 +14,3 @@ services:
     envVars:
       - key: SARVAM_API_KEY
         sync: false
-      - key: DEMO_VIDEO_URL # shown when a daily limit is reached
-        value: https://cdn.jsdelivr.net/gh/sohangudla/VivaMitra@a3a6e79/docs/demo.mp4

@@ -168,7 +168,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(sarvam_client.requests, "get", fake.get)
     monkeypatch.setattr(sarvam_client.time, "sleep", lambda seconds: None)
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
-    for name in [*limits.DEFAULTS, "DEMO_VIDEO_URL"]:
+    for name in limits.DEFAULTS:
         monkeypatch.delenv(name, raising=False)
     limits._used.clear()
     main.sessions.clear()
@@ -384,7 +384,7 @@ def test_failed_next_question_loses_nothing(client, fake):
     session_id = start(client, fake).json()["session_id"]
     fake.will_mark(0.9, 0.1)
     answer(client, session_id)
-    fake.chat = [question_reply("...")] * 3
+    fake.chat = [question_reply("...")] * examiner.QUESTION_TRIES
     assert client.post("/api/next", data={"session_id": session_id}).status_code == 502
     fake.chat = [question_reply("What is setup time?")]
     assert client.post("/api/next", data={"session_id": session_id}).json()["number"] == 2
@@ -676,6 +676,16 @@ def test_viva_goes_on_if_topics_fail(fake):
     assert topics == [{"name": "Your notes", "lines": [HOLD_LINE]}]
 
 
+def test_a_blank_topic_name_is_not_shown(fake):
+    fake.chat += [chat_reply(topics=[{"name": "...", "line_numbers": [1]}])] * 2
+    assert examiner.find_topics(NOTES)[0]["name"] == "Your notes"
+
+
+def test_four_blank_questions_do_not_stop_the_viva(fake):
+    fake.chat += [question_reply("...")] * 4 + [question_reply()]
+    assert examiner.make_question(NOTES, [NOTES])["question"]
+
+
 # ---- Daily limits ----
 
 def sample_viva(client):
@@ -683,10 +693,9 @@ def sample_viva(client):
 
 
 def test_each_visitor_has_a_limit(client, monkeypatch):
-    monkeypatch.setenv("DEMO_VIDEO_URL", "https://example.com/demo")
     client.get("/")  # gives this browser its cookie
     assert [sample_viva(client).status_code for _ in range(11)] == [200] * 10 + [429]
-    assert sample_viva(client).json()["demo"] == "https://example.com/demo"
+    assert sample_viva(client).json()["demo"] == main.DEMO_VIDEO
     friend = TestClient(main.app)  # same address, but another browser
     friend.get("/")
     assert sample_viva(friend).status_code == 200

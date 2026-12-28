@@ -5,7 +5,6 @@ Then open:    http://localhost:8000
 """
 import base64
 import json
-import os
 import uuid
 from pathlib import Path
 
@@ -29,6 +28,7 @@ MAX_TYPED = 1_000  # characters
 MAX_SESSIONS = 100
 MAX_TRIES = 6  # answers and practice attempts for one question, as each one costs money
 
+DEMO_VIDEO = "https://cdn.jsdelivr.net/gh/sohangudla/VivaMitra@a3a6e79/docs/demo.mp4"  # shown when a daily limit is reached
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)  # visitors do not need the API pages
 app.mount("/static", StaticFiles(directory=STATIC))  # the style and scripts of the page
 
@@ -51,7 +51,7 @@ def show_sarvam_error(request, error):
 
 @app.exception_handler(limits.LimitReached)
 def show_limit(request, error):
-    return JSONResponse({"detail": str(error), "demo": os.getenv("DEMO_VIDEO_URL", "")}, status_code=429)
+    return JSONResponse({"detail": str(error), "demo": DEMO_VIDEO}, status_code=429)
 
 
 # ---- Helpers ----

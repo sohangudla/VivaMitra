@@ -14,6 +14,7 @@ import sarvam_client
 from sarvam_client import SarvamError
 
 MAX_LINES = 100  # lines of notes to send with each question
+QUESTION_TRIES = 5  # the AI sometimes sends a blank question. Trying again is quick and cheap
 MAX_SPOKEN = 250  # characters, for anything the app says aloud
 
 # Prism says how sure it is that a point was right, from 0 to 1.
@@ -265,7 +266,8 @@ def find_topics(notes):
             name = topic["name"].strip()
             numbers = topic["line_numbers"]
             own_lines = [line for i, line in enumerate(lines, 1) if i in numbers]
-            if name and own_lines:
+            # Sometimes the AI sends only "..." as the name.
+            if re.search(r"\w", name) and own_lines:
                 topics.append({"name": name, "lines": own_lines})
         if topics:
             return topics[:6]
@@ -345,7 +347,7 @@ def make_question(notes, focus_lines, action="new_topic", missed=(), asked=()):
     missed_point = random.choice(missed) if missed else ""
     already = "\n".join("- " + question for question in asked) or "none"
     fallback = None
-    for _ in range(3):  # quick and cheap, so we can try up to three times
+    for _ in range(QUESTION_TRIES):
         focus = random.choice(focus_lines)
         part = "\n".join(related_lines(notes, focus + " " + missed_point))
         user = (
