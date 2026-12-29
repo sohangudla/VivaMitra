@@ -13,6 +13,15 @@ It asks questions from your own notes, listens to your answer in your language m
 
 Built for the Sarvam Year-End Hackathon 2026. Track: **Learn a New Skill**.
 
+## Try it in one minute
+
+1. Open the [live app](https://vivamitra.onrender.com) and pick your language. No sign-up is needed.
+2. Start with the sample notes. They cover digital electronics.
+3. Listen to the question, then answer aloud in your own language mixed with English. No microphone? Type your answer instead.
+4. Look at the proof line under your marks. It comes word for word from the notes.
+
+Try a half right answer too. The app should tell you which part was missing.
+
 ## Why
 
 Many students know the answer in a viva but freeze when they have to say it in English. A coach that only listens in English cannot tell "does not know it" from "cannot say it yet". VivaMitra separates the two.
