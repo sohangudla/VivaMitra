@@ -28,7 +28,7 @@ MAX_TYPED = 1_000  # characters
 MAX_SESSIONS = 100
 MAX_TRIES = 6  # answers and practice attempts for one question, as each one costs money
 
-DEMO_VIDEO = "https://cdn.jsdelivr.net/gh/sohangudla/VivaMitra@a3a6e79/docs/demo.mp4"  # shown when a daily limit is reached
+DEMO_VIDEO = "https://cdn.jsdelivr.net/gh/sohangudla/VivaMitra@d029d6c/docs/demo.mp4"  # shown when a daily limit is reached
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)  # visitors do not need the API pages
 app.mount("/static", StaticFiles(directory=STATIC))  # the style and scripts of the page
 
